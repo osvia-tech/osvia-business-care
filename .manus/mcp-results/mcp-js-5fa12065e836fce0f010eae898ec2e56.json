@@ -1,0 +1,204 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"STALE_PAGE","method":"browser_navigate","callIndex":1,"nextAction":"observe_again"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_7a8c6fb8-bc17-40e7-8261-fb12d514403c","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_7a8c6fb8-bc17-40e7-8261-fb12d514403c","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?_maintenance_check=20261128-1336#/devices".
+15066 AXWebArea OSVIA Business Care
+  15067 generic
+    15068 link Skip to content
+    15070 complementary
+      15071 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        15072 image OSVIA Technologies
+        15074 text Kampala, Uganda
+        15075 emphasis
+          15076 text Connecting the Future,
+          15077 LineBreak  
+          15078 text One Network at a Time
+      15079 navigation Main
+        15080 link Dashboard
+        15083 text OPERATIONS
+        15084 link Devices & Assets
+        15086 link Network Discovery
+        15088 link Monitoring
+        15090 link Tickets & Incidents
+        15092 link Incidents
+        15094 link Maintenance
+        15096 link Remote Support
+        15098 link AI Operations
+        15101 text BUSINESS
+        15102 link Organizations
+        15104 link Services & Plans
+        15106 link Billing & Payments
+        15108 link Reports & Analytics
+        15111 text ADMINISTRATION
+        15112 link Admin Console
+        15114 link Security & Access
+        15116 link System Health
+        15118 link Audit Log
+        15120 link Settings
+      15122 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        15123 strong
+          15124 text OSVIA SYSTEMS CARE
+        15126 text Professional IT support for a smarter, more secure business
+        15127 text Remote Support
+      15128 link OT osvia technologies Super administrator
+        15129 text OT
+        15130 strong
+          15131 text osvia technologies
+        15133 text Super administrator
+      15134 button Sign out
+    15136 element
+    15137 banner
+      15138 button Open menu
+      15139 button Search devices, tickets, users, or anything (Ctrl+K)
+      15141 text System Online
+      15142 button Switch theme, Description: Switch light or dark theme
+      15143 link Notifications, Description: Notifications
+        15614 text 99+
+      15145 link System settings, Description: System settings
+      15146 link OT, Description: Open account
+    15148 main
+      15615 sectionheader
+        15616 heading Devices and assets
+        15618 paragraph
+          15619 text Status is the latest OSVIA network response or MeshCentral agent check-in. Stale and unchecked results are identified separately; no response is not a hardware diagnosis.
+        15620 button Add device
+      15622 search text field Name, serial, tag or model
+      15623 combo box Status, Value: Any status, Secondary actions: Expand
+        15624 option Any status, selected
+        15625 option Online
+        15626 option Offline
+        15627 option Not checked
+      15628 combo box Type, Value: Any type, Secondary actions: Expand
+        15629 option Any type, selected
+        15630 option Computer
+        15631 option Laptop
+        15632 option Server
+        15633 option Printer
+        15634 option Network
+        15635 option Phone
+        15636 option Other
+      15637 combo box Warranty, Value: Any warranty, Secondary actions: Expand
+        15638 option Any warranty, selected
+        15639 option Ends within 60 days
+      15640 combo box Archived, Value: In use, Secondary actions: Expand
+        15641 option In use, selected
+        15642 option Archived
+      15643 button Export CSV
+      15645 button Map
+      15647 button Sync MeshCentral
+      15649 table
+        15650 row OSVIA-HOME-SERVER · map osvia technologies · Tag OSVIA-SRV-001 Server — Online agent 1 minute ago — Given
+          15651 cell DEVICE OSVIA-HOME-SERVER · map osvia technologies · Tag OSVIA-SRV-001
+            15652 generic
+            15653 strong
+              15654 text OSVIA-HOME-SERVER
+              15656 text  · map
+            15658 text osvia technologies · Tag OSVIA-SRV-001
+          15659 cell TYPE Server
+            15660 generic
+            15661 text Server
+          15662 cell ASSIGNED TO —
+            15663 generic
+            15664 text —
+          15665 cell STATUS Online agent
+            15666 generic
+            15667 text Online
+            15669 text agent
+          15670 cell LAST CHECKED 1 minute ago
+            15671 generic
+            15672 text 1 minute ago
+          15673 cell WARRANTY —
+            15674 generic
+            15675 text —
+          15676 cell REMOTE CONSENT Given
+            15677 generic
+            15678 text Given
+        15679 row anie osvia technologies Laptop — Unknown agent — — Not given
+          15680 cell DEVICE anie osvia technologies
+            15681 generic
+            15682 strong
+              15683 text anie
+            15685 text osvia technologies
+          15686 cell TYPE Laptop
+            15687 generic
+            15688 text Laptop
+          15689 cell ASSIGNED TO —
+            15690 generic
+            15691 text —
+          15692 cell STATUS Unknown agent
+            15693 generic
+            15694 text Unknown
+            15696 text agent
+          15697 cell LAST CHECKED —
+            15698 generic
+            15699 text —
+          15700 cell WARRANTY —
+            15701 generic
+            15702 text —
+          15703 cell REMOTE CONSENT Not given
+            15704 generic
+            15705 text Not given
+        15706 row linux ser1 osvia technologies Server — Online check this minute — Not given
+          15707 cell DEVICE linux ser1 osvia technologies
+            15708 generic
+            15709 strong
+              15710 text linux ser1
+            15712 text osvia technologies
+          15713 cell TYPE Server
+            15714 generic
+            15715 text Server
+          15716 cell ASSIGNED TO —
+            15717 generic
+            15718 text —
+          15719 cell STATUS Online check
+            15720 generic
+            15721 text Online
+            15723 text check
+          15724 cell LAST CHECKED this minute
+            15725 generic
+            15726 text this minute
+          15727 cell WARRANTY —
+            15728 generic
+            15729 text —
+          15730 cell REMOTE CONSENT Not given
+            15731 generic
+            15732 text Not given
+        15733 row pc1 osvia technologies Computer — Unknown — — Given
+          15734 cell DEVICE pc1 osvia technologies
+            15735 generic
+            15736 strong
+              15737 text pc1
+            15739 text osvia technologies
+          15740 cell TYPE Computer
+            15741 generic
+            15742 text Computer
+          15743 cell ASSIGNED TO —
+            15744 generic
+            15745 text —
+          15746 cell STATUS Unknown
+            15747 generic
+            15748 text Unknown
+          15749 cell LAST CHECKED —
+            15750 generic
+            15751 text —
+          15752 cell WARRANTY —
+            15753 generic
+            15754 text —
+          15755 cell REMOTE CONSENT Given
+            15756 generic
+            15757 text Given
+      15758 text 1–4 of 4
+      15759 button Previous, disabled
+      15761 text Page 1 of 1
+      15762 button Next, disabled
+  15337 status
+        15764 generic
+        15765 MenuListPopup
+        15766 MenuListPopup
+        15767 MenuListPopup
+        15768 MenuListPopup
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-RHocJd\\OSVIA Business Care.png","mimeType":"image/png"}

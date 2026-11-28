@@ -1,6 +1,6 @@
 import {
   api, badge, button, card, clear, confirmDialog, dataTable, definitionList, empty, errorBox, fmtDate, fmtDateTime, fmtRelative, formDialog, h, isRole, isStaff,
-  label, orgOptions, pageHeader, skeleton, toast, toLocalInput,
+  label, orgOptions, pageHeader, skeleton, stat, toast, toLocalInput,
 } from "./core.js";
 import { historyCard } from "./history.js";
 import { uptimeBars } from "./pages-assets.js";
@@ -10,30 +10,62 @@ function uptimeText(value) {
 }
 
 export function monitoringPage(main) {
-  if (!isStaff()) {
+  const staff = isStaff();
+  if (!staff) {
     location.hash = "#/status";
     return;
   }
-  const staff = true;
+  const summary = h("div", { class: "monitor-summary" }, skeleton(2));
+  const loadSummary = async () => {
+    clear(summary, skeleton(2));
+    try {
+      const data = await api("GET", "/api/monitoring/summary");
+      const c = data.monitors;
+      const runnerTone = data.runner.status === "ok" ? "ok" : data.runner.status === "error" ? "bad" : "warn";
+      const checks = data.checks24h;
+      const certs = data.certificates;
+      clear(summary,
+        h("p", { class: "muted small monitor-asof" }, `Monitoring snapshot ${fmtDateTime(data.asOf)}. Check success is a count-based 24-hour result, not a time-weighted uptime guarantee.`),
+        h("div", { class: "stats monitor-stats" },
+          stat("Monitors · up", c.up, { tone: c.down || c.stale ? "warn" : "ok", hint: `${c.total} configured` }),
+          stat("Down", c.down, { tone: c.down ? "bad" : "ok", hint: "Latest qualifying probe reports failure" }),
+          stat("Stale / unknown", c.stale + c.unknown, { tone: c.stale + c.unknown ? "warn" : "ok", hint: `${c.stale} stale · ${c.unknown} unknown (including never checked)` }),
+          stat("Paused", c.paused, { hint: "Not currently being checked" }),
+          stat("Check success · 24 h", checks.availabilityPercent === null ? "No checks" : `${checks.availabilityPercent}%`, { tone: checks.availabilityPercent === null ? "" : checks.availabilityPercent >= 99 ? "ok" : checks.availabilityPercent >= 95 ? "warn" : "bad", hint: `${checks.successful} / ${checks.total} successful checks` }),
+          stat("Average response · 24 h", checks.averageResponseMs === null ? "—" : `${checks.averageResponseMs} ms`, { hint: "Successful checks with a response time" }),
+          stat("Open monitor incidents", data.openMonitorIncidents, { tone: data.openMonitorIncidents ? "bad" : "ok", hint: "Device-only incidents excluded" }),
+          stat("TLS certificates at risk", `${certs.expired} expired · ${certs.expiringWithin30Days} due soon`, { tone: certs.expired ? "bad" : certs.expiringWithin30Days ? "warn" : "ok", hint: "Recorded monitor certificate expiries only" }),
+          stat("Monitoring runner", badge(data.runner.status), { tone: runnerTone, hint: data.runner.checkedAt ? `Updated ${fmtRelative(data.runner.checkedAt)}` : data.runner.detail })),
+        h("p", { class: "muted small monitor-runner-note" }, `Runner: ${data.runner.detail}${data.lastCheckedAt ? ` · Latest monitor check ${fmtDateTime(data.lastCheckedAt)}` : " · No monitor checks recorded"}`));
+    } catch (error) {
+      clear(summary, errorBox(error, loadSummary));
+    }
+  };
   const table = dataTable({
     columns: [
-      { label: "Monitor", render: (m) => h("div", {}, h("strong", {}, m.name), h("small", { class: "muted block" }, [m.organizationName, staff ? m.target : label(m.type)].filter(Boolean).join(" · "))) },
+      { label: "Monitor", render: (m) => h("div", {}, h("strong", {}, m.name), h("small", { class: "muted block" }, [m.organizationName, m.target].filter(Boolean).join(" · "))) },
       { label: "Type", render: (m) => m.type.toUpperCase() },
       { label: "Status", render: (m) => badge(m.status, m.status === "stale" ? "Stale (no recent check)" : null) },
       { label: "Uptime 24 h", render: (m) => uptimeText(m.uptimePercent) },
       { label: "Response", render: (m) => (m.lastResponseMs !== null && m.lastResponseMs !== undefined ? `${m.lastResponseMs} ms` : "—") },
-      { label: "Certificate", render: (m) => (m.sslExpiresAt ? h("span", { class: Date.parse(m.sslExpiresAt) - Date.now() < 14 * 86400000 ? "text-warn" : "" }, `Expires ${fmtRelative(m.sslExpiresAt)}`) : "—") },
+      { label: "Certificate", render: (m) => (m.sslExpiresAt ? h("span", { class: Date.parse(m.sslExpiresAt) - Date.now() < (m.sslWarningDays || 14) * 86400000 ? "text-warn" : "" }, `Expires ${fmtRelative(m.sslExpiresAt)}`) : "—") },
       { label: "Last check", render: (m) => (m.lastCheckedAt ? fmtRelative(m.lastCheckedAt) : "Never") },
     ],
-    searchPlaceholder: null,
+    filters: [
+      { name: "status", label: "Status", value: "", options: [["", "All statuses"], ["up", "Up"], ["down", "Down"], ["stale", "Stale"], ["unknown", "Unknown"], ["paused", "Paused"]] },
+      { name: "type", label: "Type", value: "", options: [["", "All types"], ["http", "HTTP(S)"], ["tcp", "TCP"], ["ping", "Ping"]] },
+    ],
+    searchPlaceholder: "Search monitor name or target",
     load: (q) => api("GET", `/api/monitors?${q}`),
     rowHref: (m) => `#/monitoring/${m.id}`,
-    emptyText: staff ? "No monitors yet. Add websites, servers or network devices to watch." : "OSVIA is not monitoring any services for you yet.",
+    emptyText: "No monitors match the current filters. Add a monitor or clear the filters.",
   });
-  clear(main, pageHeader("Monitoring", "Availability, response time and certificate checks run from the OSVIA server. Stale means checks have stopped arriving.", [
+  clear(main, pageHeader("Monitoring", "Server-side availability probes, response history, incidents, certificate expiry, and check-runner health. These probes are not full endpoint CPU, disk, or network telemetry.", [
     staff ? button("Maintenance windows", () => { location.hash = "#/maintenance-windows"; }, { kind: "ghost", iconName: "calendar" }) : null,
-    staff ? button("Add monitor", () => monitorDialog(null, () => table.refresh()), { kind: "primary", iconName: "plus" }) : null,
-  ]), table.el);
+    staff ? button("Refresh", () => Promise.all([table.refresh(), loadSummary()]), { kind: "ghost", iconName: "refresh" }) : null,
+    staff ? button("Add monitor", () => monitorDialog(null, () => { table.refresh(); loadSummary(); }), { kind: "primary", iconName: "plus" }) : null,
+  ]), summary, table.el);
+  loadSummary();
 }
 
 function websiteDialog(monitor, onDone) {
@@ -59,7 +91,7 @@ function responseChart(checks) {
   if (points.length < 2) return empty("Not enough data yet", "The response-time chart appears after a few successful checks.");
   const w = 600;
   const hgt = 160;
-  const max = Math.max(...points.map((p) => p.responseMs)) * 1.15;
+  const max = Math.max(1, ...points.map((p) => p.responseMs)) * 1.15;
   const t0 = Date.parse(points[0].checkedAt);
   const span = Math.max(1, Date.parse(points[points.length - 1].checkedAt) - t0);
   const xy = points.map((p) => [((Date.parse(p.checkedAt) - t0) / span) * w, hgt - (p.responseMs / max) * hgt]);

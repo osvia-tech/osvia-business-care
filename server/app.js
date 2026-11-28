@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import * as auth from "./auth.js";
 import { HttpError } from "./errors.js";
 import { readJson, readRaw, Reply, sameOrigin, sendJson, serveStatic } from "./http.js";
+import { routes as aiRoutes } from "./modules/ai.js";
 import { routes as adminRoutes } from "./modules/admin.js";
 import { routes as billingRoutes } from "./modules/billing.js";
 import { routes as deviceRoutes } from "./modules/devices.js";
@@ -12,6 +13,7 @@ import { routes as liveRoutes } from "./live.js";
 import { routes as maintenanceRoutes } from "./modules/maintenance.js";
 import { routes as monitoringRoutes } from "./modules/monitors.js";
 import { routes as organizationRoutes } from "./modules/organizations.js";
+import { routes as propertyRoutes } from "./modules/properties.js";
 import { routes as reportRoutes } from "./modules/reports.js";
 import { routes as searchRoutes } from "./modules/search.js";
 import { routes as slaRoutes } from "./modules/sla-admin.js";
@@ -67,6 +69,8 @@ const ROUTES = compile([
   ...organizationRoutes,
   ...ticketRoutes,
   ...deviceRoutes,
+  ...propertyRoutes,
+  ...aiRoutes,
   ...maintenanceRoutes,
   ...monitoringRoutes,
   ...billingRoutes,

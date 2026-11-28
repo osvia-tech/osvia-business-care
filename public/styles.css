@@ -906,3 +906,30 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand); transform: tran
   .brand .brand-logo { width: min(100%, 190px); }
   .staff-dashboard .telemetry-metrics { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* AI Operations: evidence references, safe manual checks, and compact responsive triage. */
+.ai-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.ai-columns > .card { min-width: 0; }
+.ai-asof { margin: -8px 0 14px; }
+.ai-source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; }
+.ai-source-row > div { min-width: 0; }
+.ai-prompt { margin: 10px 0; }
+.ai-answer { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); min-height: 70px; }
+.ai-answer .empty { padding: 10px; }
+.ai-answer-meta { margin-bottom: 8px; }
+.ai-loading { min-height: 70px; display: grid; align-content: center; }
+.ai-issue { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; margin: 8px 0; border: 1px solid var(--border); border-left: 4px solid var(--warn); border-radius: 9px; background: var(--surface); }
+.ai-issue.offline, .ai-issue.down { border-left-color: var(--bad); }
+.ai-issue.unknown { border-left-color: var(--muted); }
+.ai-issue-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ai-issue-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-issue-title strong { overflow-wrap: anywhere; }
+.ai-issue-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; flex: none; }
+@media (max-width: 760px) { .ai-columns { grid-template-columns: 1fr; } .ai-issue { align-items: flex-start; flex-direction: column; } .ai-issue-actions { justify-content: flex-start; } }
+
+
+/* Monitoring overview metrics and timestamp context. */
+.monitor-asof { margin: -8px 0 10px; }
+.monitor-runner-note { margin: -4px 0 16px; }
+.monitor-stats { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+@media (max-width: 560px) { .monitor-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .monitor-stats .stat { padding: 10px; } .monitor-stats .stat-value { font-size: 1.15rem; } }

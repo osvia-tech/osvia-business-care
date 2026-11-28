@@ -77,3 +77,15 @@ Microsoft Entra describes stale-device activity timestamps as approximate and no
 [35]: https://support.atlassian.com/jira-service-management-cloud/docs/what-are-slas-and-how-do-i-view-them-in-my-service-project/ "About service level agreements, Atlassian"
 [36]: https://support.atlassian.com/jira-service-management-cloud/docs/write-jql-queries-for-slas/ "Write JQL queries for SLAs, Atlassian"
 [37]: https://support.atlassian.com/jira-service-management-cloud/docs/what-are-custom-reports/ "Custom reports, Atlassian"
+
+
+## OpenAI operations-assistant integration notes (28 November 2026)
+
+- OpenAI's function-calling guide describes tool calls as a multi-step application flow in which the application—not the model—executes tool code. This portal's AI feature exposes no remote-command tools; network status checks remain explicit staff-initiated actions. [38]
+- The official model guide identifies `gpt-5.6-luna` as a cost-sensitive text model available through the Responses API; model access depends on the OpenAI project. `OPENAI_MODEL` can override the default. [39]
+- OpenAI key guidance says not to expose API keys to browser/mobile clients or source control and recommends server-side custody. OSVIA accepts the key in an administrator-only dashboard form, encrypts it at rest with the application secret, and never returns it to the browser; server environment values remain an optional fallback. [40]
+- The AI request uses `store: false` and a pseudonymized operational snapshot that omits customer/device names, network addresses, serials, assigned-user names, notes, and incident titles. The UI discloses that minimized status data and the staff's question are sent to OpenAI for an analysis request.
+
+[38]: https://platform.openai.com/docs/guides/function-calling "Function calling, OpenAI API"
+[39]: https://developers.openai.com/api/docs/models/gpt-5.6-luna "GPT-5.6 Luna, OpenAI API"
+[40]: https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety "Best practices for API key safety, OpenAI Help Center"

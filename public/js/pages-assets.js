@@ -723,7 +723,7 @@ export async function maintenancePage(main, query) {
       columns: [
         { label: "Date", render: (m) => fmtDate(m.performedAt) },
         staff ? { label: "Organization", key: "organizationName" } : null,
-        { label: "Device", render: (m) => m.deviceName || "General" },
+        { label: "Asset / location", render: (m) => h("div", {}, h("strong", {}, m.facilityAssetName || m.deviceName || "General"), m.locationLabel ? h("small", { class: "muted block" }, m.locationLabel) : null) },
         { label: "Work performed", render: (m) => h("div", {}, h("span", { class: "pre" }, m.summary), checklistResults(m.checklistItems)) },
         { label: "Post-work check", render: (m) => h("div", {}, verificationBadge(m.verificationStatus), m.verificationNote ? h("small", { class: "muted block" }, m.verificationNote) : null) },
         { label: "Technician", key: "technician" },

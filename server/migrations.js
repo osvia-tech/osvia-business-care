@@ -738,6 +738,170 @@ export const MIGRATIONS = [
       addColumn(db, "maintenance_records", "checklist_json TEXT NOT NULL DEFAULT '[]'");
     },
   },
+  {
+    version: 11,
+    up(db) {
+      db.exec(`
+        CREATE TABLE properties (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          name TEXT NOT NULL,
+          property_type TEXT NOT NULL DEFAULT 'commercial' CHECK (property_type IN ('residential','commercial','industrial','mixed_use','other')),
+          address TEXT,
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          UNIQUE (organization_id, name)
+        );
+        CREATE INDEX idx_properties_org ON properties(organization_id, active, name);
+
+        CREATE TABLE property_buildings (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          property_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          UNIQUE (property_id, name),
+          FOREIGN KEY (property_id, organization_id) REFERENCES properties(id, organization_id)
+        );
+        CREATE INDEX idx_property_buildings_parent ON property_buildings(property_id, active);
+
+        CREATE TABLE property_floors (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          building_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          floor_number INTEGER,
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          UNIQUE (building_id, name),
+          FOREIGN KEY (building_id, organization_id) REFERENCES property_buildings(id, organization_id)
+        );
+        CREATE INDEX idx_property_floors_parent ON property_floors(building_id, active);
+
+        CREATE TABLE property_units (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          floor_id INTEGER NOT NULL,
+          unit_number TEXT NOT NULL,
+          unit_type TEXT NOT NULL DEFAULT 'unit',
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          UNIQUE (floor_id, unit_number),
+          FOREIGN KEY (floor_id, organization_id) REFERENCES property_floors(id, organization_id)
+        );
+        CREATE INDEX idx_property_units_parent ON property_units(floor_id, active);
+
+        CREATE TABLE property_rooms (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          unit_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          room_type TEXT NOT NULL DEFAULT 'other',
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          UNIQUE (unit_id, name),
+          FOREIGN KEY (unit_id, organization_id) REFERENCES property_units(id, organization_id)
+        );
+        CREATE INDEX idx_property_rooms_parent ON property_rooms(unit_id, active);
+
+        CREATE TABLE facility_assets (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          room_id INTEGER NOT NULL,
+          device_id INTEGER REFERENCES devices(id),
+          name TEXT NOT NULL,
+          category TEXT NOT NULL CHECK (category IN ('hvac','electrical','plumbing','fire_safety','security','elevator','water','backup_power','network','other')),
+          asset_tag TEXT,
+          manufacturer TEXT,
+          model TEXT,
+          serial_number TEXT,
+          condition TEXT NOT NULL DEFAULT 'unknown' CHECK (condition IN ('good','fair','poor','unknown')),
+          operational_status TEXT NOT NULL DEFAULT 'in_service' CHECK (operational_status IN ('in_service','maintenance','out_of_service','retired')),
+          install_date TEXT,
+          warranty_expiry TEXT,
+          notes TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (id, organization_id),
+          FOREIGN KEY (room_id, organization_id) REFERENCES property_rooms(id, organization_id)
+        );
+        CREATE UNIQUE INDEX idx_facility_asset_tag ON facility_assets(organization_id, asset_tag) WHERE asset_tag IS NOT NULL;
+        CREATE UNIQUE INDEX idx_facility_asset_device ON facility_assets(organization_id, device_id) WHERE device_id IS NOT NULL;
+        CREATE INDEX idx_facility_assets_room ON facility_assets(room_id, active);
+
+        ALTER TABLE maintenance_schedules ADD COLUMN work_order INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE maintenance_schedules ADD COLUMN work_order_status TEXT NOT NULL DEFAULT 'open' CHECK (work_order_status IN ('open','in_progress','on_hold','cancelled','completed'));
+        ALTER TABLE maintenance_schedules ADD COLUMN work_order_priority TEXT NOT NULL DEFAULT 'normal' CHECK (work_order_priority IN ('low','normal','high','urgent'));
+        ALTER TABLE maintenance_schedules ADD COLUMN property_room_id INTEGER REFERENCES property_rooms(id);
+        ALTER TABLE maintenance_schedules ADD COLUMN facility_asset_id INTEGER REFERENCES facility_assets(id);
+        ALTER TABLE maintenance_records ADD COLUMN property_room_id INTEGER REFERENCES property_rooms(id);
+        ALTER TABLE maintenance_records ADD COLUMN facility_asset_id INTEGER REFERENCES facility_assets(id);
+        CREATE INDEX idx_maintenance_work_orders ON maintenance_schedules(organization_id, work_order, work_order_status, next_due);
+        CREATE INDEX idx_maintenance_records_location ON maintenance_records(organization_id, property_room_id, facility_asset_id);
+      `);
+    },
+  },
+  {
+    version: 12,
+    up(db) {
+      db.exec(`
+        CREATE TABLE property_residents (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          unit_id INTEGER NOT NULL REFERENCES property_units(id),
+          name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          phone TEXT,
+          resident_type TEXT NOT NULL CHECK (resident_type IN ('owner','tenant','household_member')),
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','pending','moved_out')),
+          move_in_date TEXT,
+          move_out_date TEXT,
+          notes TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (unit_id, organization_id) REFERENCES property_units(id, organization_id)
+        );
+        CREATE INDEX idx_property_residents_unit ON property_residents(unit_id, status);
+        CREATE INDEX idx_property_residents_email ON property_residents(organization_id, email, status);
+
+        CREATE TABLE property_managers (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          property_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL REFERENCES users(id),
+          manager_role TEXT NOT NULL DEFAULT 'community_manager' CHECK (manager_role IN ('community_manager','site_manager','maintenance_contact')),
+          created_at TEXT NOT NULL,
+          UNIQUE (property_id, user_id),
+          FOREIGN KEY (property_id, organization_id) REFERENCES properties(id, organization_id)
+        );
+        CREATE INDEX idx_property_managers_property ON property_managers(property_id);
+
+        ALTER TABLE tickets ADD COLUMN service_type TEXT;
+        ALTER TABLE tickets ADD COLUMN property_unit_id INTEGER REFERENCES property_units(id);
+        ALTER TABLE tickets ADD COLUMN property_room_id INTEGER REFERENCES property_rooms(id);
+        ALTER TABLE tickets ADD COLUMN facility_asset_id INTEGER REFERENCES facility_assets(id);
+        ALTER TABLE maintenance_schedules ADD COLUMN source_ticket_id INTEGER REFERENCES tickets(id);
+        CREATE UNIQUE INDEX idx_maintenance_source_ticket ON maintenance_schedules(source_ticket_id) WHERE source_ticket_id IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -283,10 +283,10 @@ export function auditPage(main) {
 
 export async function settingsPage(main, query) {
   const tab = query.get("tab") || "general";
-  const tabs = h("nav", { class: "tabs" }, [["general", "General"], ["sla", "SLA policies"], ["holidays", "Holidays"], ["system", "System health"], ["backups", "Backups"]].map(([key, text]) => h("a", { href: `#/settings${key === "general" ? "" : `?tab=${key}`}`, class: tab === key ? "active" : "" }, text)));
+  const tabs = h("nav", { class: "tabs" }, [["general", "General"], ["sla", "SLA policies"], ["holidays", "Holidays"], ["system", "System health"], ["ai", "AI provider"], ["backups", "Backups"]].map(([key, text]) => h("a", { href: `#/settings${key === "general" ? "" : `?tab=${key}`}`, class: tab === key ? "active" : "" }, text)));
   const body = h("div");
   clear(main, pageHeader("Settings"), tabs, body);
-  const tabFns = { general: generalSettings, sla: slaSettings, holidays: holidaySettings, system: systemSettings, backups: backupSettings };
+  const tabFns = { general: generalSettings, sla: slaSettings, holidays: holidaySettings, system: systemSettings, ai: aiProviderSettings, backups: backupSettings };
   await (tabFns[tab] || generalSettings)(body);
 }
 
@@ -313,6 +313,48 @@ async function generalSettings(body) {
     }, { kind: "primary" })]), h("p", { class: "muted small" }, `Default currency ${settings.default_currency || "UGX"}, time zone ${settings.default_timezone || "Africa/Kampala"}. Email (SMTP) and MeshCentral are configured in the server's .env file, not here, so their secrets never reach the browser.`));
   } catch (error) {
     clear(body, errorBox(error, () => generalSettings(body)));
+  }
+}
+
+async function aiProviderSettings(body) {
+  clear(body, skeleton(4));
+  try {
+    const config = await api("GET", "/api/settings/ai-provider");
+    const keyInput = h("input", { type: "password", autocomplete: "new-password", placeholder: config.source === "dashboard" ? "Enter a replacement key, or leave blank" : "Paste OpenAI API key", "aria-label": "OpenAI API key" });
+    const modelInput = h("input", { type: "text", value: config.model, maxlength: 100, autocomplete: "off", "aria-label": "OpenAI model ID" });
+    const feedback = h("div", { "aria-live": "polite" });
+    const save = button("Save provider settings", async () => {
+      const payload = { model: modelInput.value.trim() };
+      if (keyInput.value.trim()) payload.apiKey = keyInput.value.trim();
+      await api("PATCH", "/api/settings/ai-provider", payload);
+      keyInput.value = "";
+      toast("OpenAI settings saved. The key is encrypted and will not be shown again.");
+      await aiProviderSettings(body);
+    }, { kind: "primary" });
+    const test = button("Test OpenAI connection", async () => {
+      clear(feedback, h("p", { class: "muted small" }, "Sending a minimal connection test; no OSVIA device data is included."));
+      const result = await api("POST", "/api/settings/ai-provider/test", {});
+      clear(feedback, h("div", { class: "banner ok" }, `OpenAI connection succeeded using ${result.model}.`));
+    }, { kind: "ghost", disabled: !config.configured });
+    const remove = config.source === "dashboard" ? button("Remove saved dashboard key", async () => {
+      if (!await confirmDialog("Remove the saved OpenAI key?", "AI Operations will stop working unless a server-environment key is configured. This change is recorded in the audit log.", { confirmLabel: "Remove key", danger: true })) return;
+      await api("PATCH", "/api/settings/ai-provider", { clearApiKey: true });
+      toast("Saved dashboard key removed.");
+      await aiProviderSettings(body);
+    }, { kind: "ghost danger-text" }) : null;
+    const status = config.configured ? badge("ok", `Configured · ${config.source}`) : badge("not_configured", "Not configured");
+    clear(body,
+      card("OpenAI Responses API", [
+        h("p", {}, "Configure the model and API key used by staff-only AI Operations. The key is accepted only by this admin form; the API never returns it to the browser."),
+        definitionList([["Status", status], ["Selected model", config.model], ["Key source", config.source]]),
+        h("div", { class: "field" }, h("label", {}, "OpenAI API key"), keyInput, h("small", { class: "muted" }, "Paste the key value only, not the word Bearer. It is encrypted at rest on the portal host. Leave blank to keep the current key.")),
+        h("div", { class: "field" }, h("label", {}, "OpenAI model ID"), modelInput, h("small", { class: "muted" }, "Default: gpt-5.6-luna. Change this only to a model available to your OpenAI project.")),
+        h("p", { class: "muted small" }, "The key is encrypted in the portal database using the application secret in DATA_DIR/app-secret.key (or APP_SECRET). Back up and protect that application secret; if it is lost or changed, the saved key cannot be decrypted. Database backups contain only ciphertext."),
+        feedback,
+      ], { actions: [test, save, remove] }),
+      h("p", { class: "muted small" }, "The connection test makes a minimal Responses API request and may incur a small OpenAI usage charge. It sends no device/customer data. To verify real triage, save the settings, then run an analysis from AI Operations; that request sends a minimized status snapshot and your question."));
+  } catch (error) {
+    clear(body, errorBox(error, () => aiProviderSettings(body)));
   }
 }
 

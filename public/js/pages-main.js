@@ -60,7 +60,34 @@ export function ticketsPage(main, query) {
     emptyText: "No tickets match these filters.",
   });
   const canCreate = staff || state.org?.status === "active";
-  clear(main, pageHeader("Tickets", staff ? "Support requests across all organizations you can see." : isRole("customer_admin") ? "Your organization's support requests." : "Support requests you have opened.", canCreate ? [button("New ticket", () => newTicketDialog(() => table.refresh()), { kind: "primary", iconName: "plus" })] : []), table.el);
+  const actions = canCreate ? staff
+    ? [button("New ticket", () => newTicketDialog(() => table.refresh()), { kind: "primary", iconName: "plus" })]
+    : [button("Report a home issue", () => newPropertyIssueDialog(() => table.refresh()), { kind: "primary", iconName: "plus" }), button("New support ticket", () => newTicketDialog(() => table.refresh()), { kind: "ghost" })]
+    : [];
+  clear(main, pageHeader("Tickets", staff ? "Support requests across all organizations you can see." : isRole("customer_admin") ? "Your organization's support requests." : "Support requests you have opened.", actions), table.el);
+}
+
+async function newPropertyIssueDialog(onDone) {
+  const residences = (await api("GET", "/api/properties/my-residence")).items;
+  const rooms = residences.flatMap((residence) => residence.rooms.map((room) => ({
+    roomId: room.id,
+    label: `${residence.location} / ${room.name}`,
+  })));
+  if (!rooms.length) throw new Error("No active residence and rooms are linked to this account. Ask the property manager to confirm your occupancy and account email.");
+  formDialog("Report a home or property issue", [
+    { name: "propertyRoomId", label: "Affected area", type: "select", required: true, options: rooms.map((room) => [String(room.roomId), room.label]) },
+    { name: "serviceType", label: "Issue type", type: "select", options: [["power", "Power / electrical outage"], ["water_leak", "Water leak"], ["plumbing", "Plumbing"], ["heating_cooling", "Heating or cooling"], ["safety", "Safety concern"], ["access", "Door or access"], ["elevator", "Elevator"], ["network", "Internet or shared network"], ["other", "Other property issue"]] },
+    { name: "title", label: "Short description", required: true, max: 160, placeholder: "e.g. Water leaking under kitchen sink" },
+    { name: "description", label: "What happened?", type: "textarea", required: true, max: 8000, rows: 4, full: true, help: "Describe when it started, severity, and safe access details. Do not include passwords." },
+    { name: "priority", label: "Urgency", type: "select", options: [["normal", "Normal"], ["high", "High"], ["urgent", "Urgent — major impact or active damage"]], help: "For immediate danger, contact local emergency services. This portal is not an emergency dispatch service." },
+    { name: "impact", label: "Who is affected?", type: "select", options: [["single_user", "My unit"], ["team", "Several units or a shared area"], ["organization", "Most of the property"]] },
+  ], async (values, close) => {
+    const result = await api("POST", "/api/tickets", { ...values, propertyRoomId: Number(values.propertyRoomId), category: "other" });
+    close();
+    toast(`${result.ticket.number} reported. You can follow replies and status in Tickets.`);
+    onDone?.();
+    location.hash = `#/tickets/${result.ticket.id}`;
+  }, { wide: true, intro: "Your report becomes a tracked OSVIA ticket tied to your verified property and room. The property team can triage it and create a linked Facilities work order." });
 }
 
 export async function newTicketDialog(onDone) {
@@ -128,6 +155,9 @@ function render(main, data) {
   const side = [
     card("Details", definitionList([
       staff ? ["Organization", h("a", { href: `#/organizations/${t.organizationId}` }, t.organizationName)] : null,
+      t.serviceType ? ["Property issue", label(t.serviceType)] : null,
+      t.propertyLocation ? ["Affected location", t.propertyLocation] : null,
+      t.workOrderId ? ["Facilities work order", h("a", { href: "#/properties?tab=work-orders" }, `WO-${t.workOrderId}`)] : null,
       ["Requester", t.requesterName],
       ["Category", label(t.category)],
       ["Impact", label(t.impact)],
@@ -142,6 +172,7 @@ function render(main, data) {
       ["First response", [badge(t.sla.response), t.responseDueAt ? h("small", { class: "muted block" }, `Due ${fmtDateTime(t.responseDueAt)}`) : null, t.firstResponseAt ? h("small", { class: "muted block" }, `Answered ${fmtDateTime(t.firstResponseAt)}`) : null]],
       ["Resolution", [badge(t.sla.resolution), t.resolutionDueAt ? h("small", { class: "muted block" }, t.slaPaused ? "Clock paused while waiting on the customer" : `Due ${fmtDateTime(t.resolutionDueAt)}`) : null]],
     ]), { cls: "subtle" }),
+    staff && t.serviceType ? residentWorkOrderCard(t, reload) : null,
     staff ? staffControls(t, reload) : customerControls(t, permissions, reload),
   ];
 
@@ -157,6 +188,33 @@ function render(main, data) {
         attachments,
         historyCard("ticket", t.id)),
       h("aside", { class: "detail-side" }, side)));
+}
+
+function residentWorkOrderCard(ticket, reload) {
+  if (ticket.workOrderId) return card("Facilities follow-up", [h("p", { class: "muted small" }, "This resident issue is linked to Maintenance work order ", h("a", { href: "#/properties?tab=work-orders" }, `WO-${ticket.workOrderId}`))]);
+  return card("Facilities follow-up", [
+    h("p", { class: "muted small" }, "Create one linked Facilities work order. The ticket remains the resident communication and SLA record."),
+    button("Create work order", async () => {
+      if (!ticket.propertyRoomId) throw new Error("This issue has no verified room location.");
+      const technicians = await staffOptions();
+      formDialog("Create linked Facilities work order", [
+        { name: "dueDate", label: "Target date", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
+        { name: "priority", label: "Priority", type: "select", options: enumOptions(PRIORITIES), value: ticket.priority },
+        { name: "assignedTo", label: "Assigned technician", type: "select", options: [["", "Unassigned"], ...technicians] },
+        { name: "notes", label: "Work description / access notes", type: "textarea", rows: 3, max: 2000, full: true, value: `Resident report ${ticket.number}: ${ticket.title}` },
+      ], async (values, close) => {
+        await api("POST", "/api/maintenance/work-orders", {
+          organizationId: ticket.organizationId, title: ticket.title, dueDate: values.dueDate, priority: values.priority,
+          assignedTo: values.assignedTo ? Number(values.assignedTo) : null,
+          propertyRoomId: ticket.propertyRoomId, facilityAssetId: ticket.facilityAssetId || null,
+          sourceTicketId: ticket.id, notes: values.notes,
+        });
+        close();
+        toast("Linked Facilities work order created in Maintenance.");
+        await reload();
+      }, { wide: true, intro: `${ticket.propertyLocation} · The ticket and work order retain separate resident-facing and technician workflows.` });
+    }, { kind: "primary small" }),
+  ]);
 }
 
 function replyForm(t, reload) {

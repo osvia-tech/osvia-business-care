@@ -1,0 +1,215 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"ACTIONABILITY_UNRESOLVED","method":"browser_click","callIndex":2,"nextAction":"inspect_target"}
+ERROR ACTIONABILITY_UNRESOLVED cause=no_click_point stage=actionability: No usable click point was available; this alone does not establish obstruction.
+
+Inspect the reported failure at its known stage and current page evidence; do not repeat unchanged input, broaden the target or replay uncertain effects.
+ERROR ACTIONABILITY_UNRESOLVED
+{"control":{"documentRevision":"rev_9e57009b-c49c-4e1d-8d90-dfd39a6d901b","error":{"cause":"no_click_point","code":"ACTIONABILITY_UNRESOLVED","retryable":true,"stage":"actionability"},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+Current locator state: {"total":1,"visible":1,"disabled":0,"classification":"current matches need fresh inspection","candidatesTruncated":false,"candidates":[{"tag":"a","visible":true,"disabled":false}]}
+ERROR ACTIONABILITY_UNRESOLVED
+{"control":{"documentRevision":"rev_9e57009b-c49c-4e1d-8d90-dfd39a6d901b","error":{"cause":"no_click_point","code":"ACTIONABILITY_UNRESOLVED","retryable":true,"stage":"actionability"},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?_maintenance_check=20261128-1336#/devices/2".
+15066 AXWebArea OSVIA Business Care
+  15067 generic
+    15068 link Skip to content
+    15070 complementary
+      15071 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        15072 image OSVIA Technologies
+        15074 text Kampala, Uganda
+        15075 emphasis
+          15076 text Connecting the Future,
+          15077 LineBreak  
+          15078 text One Network at a Time
+      15079 navigation Main
+        15080 link Dashboard
+        15083 text OPERATIONS
+        15084 link Devices & Assets
+        15086 link Network Discovery
+        15088 link Monitoring
+        15090 link Tickets & Incidents
+        15092 link Incidents
+        15094 link Maintenance
+        15096 link Remote Support
+        15098 link AI Operations
+        15101 text BUSINESS
+        15102 link Organizations
+        15104 link Services & Plans
+        15106 link Billing & Payments
+        15108 link Reports & Analytics
+        15111 text ADMINISTRATION
+        15112 link Admin Console
+        15114 link Security & Access
+        15116 link System Health
+        15118 link Audit Log
+        15120 link Settings
+      15122 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        15123 strong
+          15124 text OSVIA SYSTEMS CARE
+        15126 text Professional IT support for a smarter, more secure business
+        15127 text Remote Support
+      15128 link OT osvia technologies Super administrator
+        15129 text OT
+        15130 strong
+          15131 text osvia technologies
+        15133 text Super administrator
+      15134 button Sign out
+    15137 banner
+      15138 button Open menu
+      15139 button Search devices, tickets, users, or anything (Ctrl+K)
+      15141 text System Online
+      15142 button Switch theme, Description: Switch light or dark theme
+      15143 link Notifications, Description: Notifications
+        15230 text 99+
+      15145 link System settings, Description: System settings
+      15146 link OT, Description: Open account
+    15148 main
+      15339 link ← All devices
+      15341 sectionheader
+        15342 heading pc1
+        15344 paragraph
+          15345 text osvia technologies · Computer
+        15346 button Copy link
+        15348 button Edit
+        15350 button Remote desk
+        15352 button Archive
+      15354 generic
+        15355 sectionheader
+          15356 heading Remote troubleshooting
+        15358 button Diagnose from OSVIA, Description: Add an address or sync MeshCentral first, disabled
+        15360 button Desktop, disabled
+        15362 button Terminal, disabled
+        15364 button Files, disabled
+        15366 button Record note
+        15368 list
+          15369 list item
+            15370 text !
+            15371 text This device is not linked to a MeshCentral agent. You can still diagnose from the OSVIA server and ask the customer to install the agent.
+          15372 list item
+            15373 text !
+            15374 text No IP or host name is set, so the OSVIA server cannot ping this device.
+        15375 group
+          15376 DisclosureTriangle Device looks offline, Secondary actions: Expand
+        15378 group
+          15379 DisclosureTriangle Slow or freezing, Secondary actions: Expand
+        15381 group
+          15382 DisclosureTriangle No internet at the site, Secondary actions: Expand
+        15384 group
+          15385 DisclosureTriangle Printer or shared folder, Secondary actions: Expand
+        15387 group
+          15388 DisclosureTriangle Cannot sign in, Secondary actions: Expand
+        15390 group
+          15391 DisclosureTriangle Disk full or files missing, Secondary actions: Expand
+        15393 paragraph
+          15394 text Paste these in a MeshCentral terminal. They read the computer; they are not run from this portal.
+        15395 strong
+          15396 text Network
+        15397 code
+          15398 text ipconfig /all
+        15399 button Copy
+        15401 strong
+          15402 text Internet test
+        15403 code
+          15404 text ping -n 4 8.8.8.8
+        15405 button Copy
+        15407 strong
+          15408 text DNS test
+        15409 code
+          15410 text nslookup osviatech.com
+        15411 button Copy
+        15413 strong
+          15414 text Disk space
+        15415 code
+          15416 text Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free
+        15417 button Copy
+        15419 strong
+          15420 text Memory and CPU
+        15421 code
+          15422 text Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,CPU,WorkingSet
+        15423 button Copy
+        15425 strong
+          15426 text Stopped auto services
+        15427 code
+          15428 text Get-Service | Where-Object { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' } | Format-Table Name,Status
+        15429 button Copy
+        15431 strong
+          15432 text Recent errors
+        15433 code
+          15434 text Get-WinEvent -FilterHashtable @{LogName='System'; Level=2} -MaxEvents 20 | Format-List TimeCreated,Id,Message
+        15435 button Copy
+        15437 strong
+          15438 text Windows version
+        15439 code
+          15440 text systeminfo | findstr /B /C:"OS Name" /C:"OS Version" /C:"System Boot Time"
+        15441 button Copy
+        15443 paragraph
+          15444 text No troubleshooting notes yet.
+      15445 generic
+        15446 sectionheader
+          15447 heading Asset
+        15449 DescriptionList
+          15450 term Manufacturer
+          15452 definition
+            15453 text —
+          15454 term Model
+          15456 definition
+            15457 text —
+          15458 term Serial number
+          15460 definition
+            15461 text —
+          15462 term Asset tag
+          15464 definition
+            15465 text —
+          15466 term Operating system
+          15468 definition
+            15469 text win11
+          15470 term Assigned to
+          15472 definition
+            15473 text —
+          15474 term Install date
+          15476 definition
+            15477 text —
+          15478 term Warranty expiry
+          15480 definition
+            15481 text —
+          15482 term Condition
+          15484 definition
+            15485 text Unknown
+          15486 term In use
+          15488 definition
+            15489 text In service
+          15490 term Hardware notes
+          15492 definition
+            15493 text —
+          15494 term Notes
+          15496 definition
+            15497 text —
+      15498 generic
+        15499 sectionheader
+          15500 heading Availability
+          15502 group Period
+            15503 button 7 days
+            15505 button 30 days
+            15507 button 90 days
+        15509 strong
+          15510 text Not monitored
+        15511 paragraph
+          15512 text Add an IP address or host name, or link a MeshCentral agent, to start recording availability.
+      15513 generic
+        15514 sectionheader
+          15515 heading Location on Google Maps
+        15517 paragraph
+          15518 text “I'm here” records this staff browser's location after permission; it does not read the remote computer's GPS. Location is separate from device reachability.
+        15519 paragraph
+          15520 text No map position yet. Detect devices on the Map page to read MeshCentral-reported coordinates or a public-IP area. A typical office PC does not send its GPS.
+        15521 button Pin on map
+        15523 button Search place
+        15525 button Find public IP
+        15527 button I'm here
+      15529 generic
+        15530 sectionheader
+          15531 heading Support tickets
+        15533 strong
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-hRXB99\\OSVIA Business Care.png","mimeType":"image/png"}

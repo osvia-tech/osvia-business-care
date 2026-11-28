@@ -4,8 +4,10 @@ import { deviceDetailPage, devicesPage, maintenancePage, mapPage, remoteDeskPage
 import { invitePage, loginPage, registerPage, setupPage } from "./pages-auth.js";
 import { billingPage } from "./pages-billing.js";
 import { dashboardPage, newTicketDialog, ticketDetailPage, ticketsPage } from "./pages-main.js";
+import { aiOperationsPage } from "./pages-ai.js";
 import { mountPalette, openPalette, rememberVisit } from "./palette.js";
 import { incidentDetailPage, incidentsPage, monitorDetailPage, monitoringPage, statusPage, windowsPage } from "./pages-ops.js";
+import { propertiesPage } from "./pages-properties.js";
 
 const root = document.getElementById("app");
 const STAFF = ["admin", "technician"];
@@ -19,7 +21,9 @@ const NAV = [
   { path: "tickets", label: "Tickets & Incidents", icon: "ticket", group: "Operations", roles: ALL },
   { path: "incidents", label: "Incidents", icon: "alert", group: "Operations", roles: STAFF },
   { path: "maintenance", label: "Maintenance", icon: "wrench", group: "Operations", roles: ["admin", "technician", "customer_admin"] },
+  { path: "properties", label: "Property & Facilities", icon: "building", group: "Operations", roles: STAFF },
   { path: "remote", label: "Remote Support", icon: "remote", group: "Operations", roles: STAFF },
+  { path: "ai-operations", label: "AI Operations", icon: "activity", group: "Operations", roles: STAFF },
   { path: "status", label: "Websites & status", icon: "pulse", group: "Operations", roles: ["customer_admin", "customer_user"] },
   { path: "organizations", label: "Organizations", icon: "building", group: "Business", roles: STAFF },
   { path: "billing", label: "Services & Plans", icon: "building", group: "Business", href: "#/billing?tab=plans", tab: "plans", roles: ["admin"] },
@@ -44,7 +48,9 @@ const ROUTES = [
   ["devices/:id", deviceDetailPage],
   ["map", mapPage],
   ["remote", remoteDeskPage],
+  ["ai-operations", aiOperationsPage],
   ["maintenance", maintenancePage],
+  ["properties", propertiesPage],
   ["monitoring", monitoringPage],
   ["monitoring/:id", monitorDetailPage],
   ["maintenance-windows", windowsPage],
@@ -61,7 +67,7 @@ const ROUTES = [
 ];
 
 const ROUTE_ROLES = {
-  organizations: STAFF, map: STAFF, remote: STAFF, "maintenance-windows": STAFF, incidents: ALL, team: ["admin"], settings: ["admin"],
+  organizations: STAFF, map: STAFF, remote: STAFF, properties: STAFF, "ai-operations": STAFF, "maintenance-windows": STAFF, incidents: ALL, team: ["admin"], settings: ["admin"],
   billing: ["admin", "customer_admin"], reports: ["admin", "technician", "customer_admin"], audit: ["admin", "customer_admin"],
   organization: ["customer_admin"], maintenance: ["admin", "technician", "customer_admin"],
 };

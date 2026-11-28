@@ -1,0 +1,131 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"STALE_REF","method":"browser_click","callIndex":1,"nextAction":"observe_again"}
+ERROR STALE_REF
+{"control":{"documentRevision":"rev_7dd071bb-29fb-4d0f-b5df-a40fc6636ecb","error":{"code":"STALE_REF","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+ERROR STALE_REF
+{"control":{"documentRevision":"rev_7dd071bb-29fb-4d0f-b5df-a40fc6636ecb","error":{"code":"STALE_REF","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?_maintenance_check=20261128-1336#/maintenance".
+15066 AXWebArea OSVIA Business Care
+  15067 generic
+    15068 link Skip to content
+    15070 complementary
+      15071 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        15072 image OSVIA Technologies
+        15074 text Kampala, Uganda
+        15075 emphasis
+          15076 text Connecting the Future,
+          15077 LineBreak  
+          15078 text One Network at a Time
+      15079 navigation Main
+        15080 link Dashboard
+        15083 text OPERATIONS
+        15084 link Devices & Assets
+        15086 link Network Discovery
+        15088 link Monitoring
+        15090 link Tickets & Incidents
+        15092 link Incidents
+        15094 link Maintenance
+        15096 link Remote Support
+        15098 link AI Operations
+        15101 text BUSINESS
+        15102 link Organizations
+        15104 link Services & Plans
+        15106 link Billing & Payments
+        15108 link Reports & Analytics
+        15111 text ADMINISTRATION
+        15112 link Admin Console
+        15114 link Security & Access
+        15116 link System Health
+        15118 link Audit Log
+        15120 link Settings
+      15122 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        15123 strong
+          15124 text OSVIA SYSTEMS CARE
+        15126 text Professional IT support for a smarter, more secure business
+        15127 text Remote Support
+      15128 link OT osvia technologies Super administrator
+        15129 text OT
+        15130 strong
+          15131 text osvia technologies
+        15133 text Super administrator
+      15134 button Sign out
+    15136 element
+    15137 banner
+      15138 button Open menu
+      15139 button Search devices, tickets, users, or anything (Ctrl+K)
+      15141 text System Online
+      15142 button Switch theme, Description: Switch light or dark theme
+      15143 link Notifications, Description: Notifications
+        15144 text 99+
+      15145 link System settings, Description: System settings
+      15146 link OT, Description: Open account
+    15148 main
+      15149 sectionheader
+        15150 heading Preventive maintenance
+        15152 paragraph
+          15153 text Plan care, see what needs attention, and record the post-work check separately. Due status is a schedule date, not live device-health telemetry.
+        15154 button Download report
+        15156 button Record work
+        15158 button Plan maintenance
+      15160 navigation
+        15161 link Planned
+        15163 link Completed work
+      15165 generic Maintenance summary
+        15166 link Active plans 1 One-off and recurring tasks
+          15167 text Active plans
+          15168 text 1
+          15169 text One-off and recurring tasks
+        15170 link Overdue 0 Past their due date
+          15171 text Overdue
+          15172 text 0
+          15173 text Past their due date
+        15174 link Due in 7 days 1 Schedule dates · as of 28 Nov 2026
+          15175 text Due in 7 days
+          15176 text 1
+          15177 text Schedule dates · as of 28 Nov 2026
+        15178 link Work logged · 30 days 0 Recorded maintenance entries
+          15179 text Work logged · 30 days
+          15180 text 0
+          15181 text Recorded maintenance entries
+      15182 combo box Due, Value: All planned, Secondary actions: Expand
+        15183 option All planned, selected
+        15184 option Overdue only
+        15185 option Due in next 7 days
+      15186 combo box Technician, Value: Anyone, Secondary actions: Expand
+        15187 option Anyone, selected
+        15188 option Assigned to me
+      15189 table
+        15190 row
+          15191 cell TASK ram fix please make sure everything is working perfectly No completion logged yet
+            15192 generic
+            15193 strong
+              15194 text ram fix
+            15196 text please make sure everything is working perfectly
+            15198 text No completion logged yet
+          15199 cell ORGANIZATION rmg
+            15200 generic
+            15201 text rmg
+          15202 cell DEVICE —
+            15203 generic
+            15204 text —
+          15205 cell DUE Due today 28 Nov 2026
+            15206 generic
+            15208 text Due today
+            15210 text 28 Nov 2026
+          15211 cell REPEATS Every 1 days
+            15212 generic
+            15213 text Every 1 days
+          15214 cell TECHNICIAN osvia technologies
+            15215 generic
+            15216 text osvia technologies
+          15217 cell Complete Edit
+            15218 button Complete
+            15220 button Edit
+      15222 text 1–1 of 1
+      15223 button Previous, disabled
+      15225 text Page 1 of 1
+      15226 button Next, disabled
+        15228 MenuListPopup
+        15229 MenuListPopup
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-2TSLYm\\OSVIA Business Care.png","mimeType":"image/png"}

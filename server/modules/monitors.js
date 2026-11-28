@@ -4,7 +4,7 @@ import { HttpError } from "../errors.js";
 import { reply } from "../http.js";
 import { assertMonitorTarget, assertPublicUrl, checkMonitor, monitorFreshness, PUBLIC_ONLY_SQL, recordMonitorResult } from "../monitoring.js";
 import { customerAdminIds, notifyUsers, staffIds } from "../notify.js";
-import { assertBool, assertDateTime, assertEnum, assertInt, assertText, fieldPicker, nowIso, nullableText, pageParams } from "../validate.js";
+import { assertBool, assertDateTime, assertEnum, assertInt, assertText, fieldPicker, likePattern, nowIso, nullableText, pageParams } from "../validate.js";
 import { mustOrg } from "./organizations.js";
 
 function mapMonitor(row, actor, stats = null) {
@@ -48,7 +48,7 @@ function uptime(db, monitorId, hours) {
   return { checks: row.total, uptimePercent: row.total ? Math.round((row.up / row.total) * 10000) / 100 : null, avgResponseMs: row.avg_ms ? Math.round(row.avg_ms) : null };
 }
 
-function scope(actor, url, alias = "m") {
+function scope(actor, url, alias = "m", withFilters = false) {
   const where = [];
   const args = [];
   if (!isStaff(actor)) {
@@ -57,6 +57,23 @@ function scope(actor, url, alias = "m") {
   } else if (url?.searchParams.get("organizationId")) {
     where.push(`${alias}.organization_id = ?`);
     args.push(scopeOrgId(actor, url.searchParams.get("organizationId")));
+  }
+  if (withFilters && url) {
+    const status = url.searchParams.get("status");
+    if (status) {
+      const allowed = assertEnum(status, ["up", "down", "stale", "unknown", "paused"], "monitor status");
+      const current = `(CASE WHEN ${alias}.active != 1 THEN 'paused' WHEN ${alias}.last_checked_at IS NULL THEN 'unknown' WHEN julianday(${alias}.last_checked_at) + (${alias}.interval_seconds * 3 + 120) / 86400.0 < julianday('now') THEN 'stale' ELSE ${alias}.status END)`;
+      where.push(`${current} = ?`);
+      args.push(allowed);
+    }
+    const type = url.searchParams.get("type");
+    if (type) where.push(`${alias}.type = ?`), args.push(assertEnum(type, ["http", "tcp", "ping"], "monitor type"));
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 100);
+    if (q) {
+      where.push(isStaff(actor) ? `(${alias}.name LIKE ? ESCAPE '\\' OR ${alias}.target LIKE ? ESCAPE '\\')` : `${alias}.name LIKE ? ESCAPE '\\'`);
+      args.push(likePattern(q));
+      if (isStaff(actor)) args.push(likePattern(q));
+    }
   }
   return { sql: where.length ? where.join(" AND ") : "1 = 1", args };
 }
@@ -78,7 +95,7 @@ function loadMonitor(db, actor, id) {
 
 function list({ db, actor, url }) {
   const { page, limit, offset } = pageParams(url);
-  const s = scope(actor, url);
+  const s = scope(actor, url, "m", true);
   const total = db.prepare(`SELECT COUNT(*) AS n FROM monitors m WHERE ${s.sql}`).get(...s.args).n;
   const rows = db.prepare(`${MONITOR_SELECT} WHERE ${s.sql} ORDER BY o.name, m.name LIMIT ? OFFSET ?`).all(...s.args, limit, offset);
   return { items: rows.map((row) => mapMonitor(row, actor, uptime(db, row.id, 24))), page, pageSize: limit, total };
@@ -190,9 +207,50 @@ async function update({ db, actor, params, body }) {
 
 async function runNow({ db, actor, params }) {
   requireStaff(actor);
+  rateLimit(db, `monitor-check:${actor.id}`, 40, 15, "Too many manual monitor checks. Wait a few minutes and try again.");
   const row = loadMonitor(db, actor, params.id);
   recordMonitorResult(db, row, await checkMonitor(row));
+  const status = db.prepare("SELECT status FROM monitors WHERE id = ?").get(row.id)?.status;
+  audit(db, actor.id, "monitor.check", "monitor", row.id, row.organization_id, { status }, actor.ip);
   return { monitor: mapMonitor(loadMonitor(db, actor, row.id), actor) };
+}
+
+function monitoringSummary({ db, actor, url }) {
+  requireStaff(actor);
+  const s = scope(actor, url);
+  const monitors = db.prepare(`${MONITOR_SELECT} WHERE ${s.sql}`).all(...s.args);
+  const counts = { total: monitors.length, up: 0, down: 0, stale: 0, unknown: 0, paused: 0 };
+  for (const monitor of monitors) counts[monitorFreshness(monitor)] += 1;
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const checks = db.prepare(`
+    SELECT COUNT(*) AS total, COALESCE(SUM(c.ok), 0) AS successful,
+           AVG(CASE WHEN c.ok = 1 THEN c.response_ms END) AS average_response_ms
+    FROM monitor_checks c JOIN monitors m ON m.id = c.monitor_id
+    WHERE ${s.sql} AND c.checked_at >= ?
+  `).get(...s.args, since);
+  const organizationId = url.searchParams.get("organizationId") ? scopeOrgId(actor, url.searchParams.get("organizationId")) : null;
+  const openMonitorIncidents = db.prepare(`SELECT COUNT(*) AS n FROM incidents WHERE status = 'open' AND monitor_id IS NOT NULL${organizationId ? " AND organization_id = ?" : ""}`).get(...(organizationId ? [organizationId] : [])).n;
+  const now = new Date();
+  const nowIsoValue = now.toISOString();
+  const soonIsoValue = new Date(now.getTime() + 30 * 86400000).toISOString();
+  const certs = db.prepare(`
+    SELECT SUM(CASE WHEN m.ssl_expires_at <= ? THEN 1 ELSE 0 END) AS expired,
+           SUM(CASE WHEN m.ssl_expires_at > ? AND m.ssl_expires_at <= ? THEN 1 ELSE 0 END) AS expiring
+    FROM monitors m WHERE ${s.sql}
+  `).get(nowIsoValue, nowIsoValue, soonIsoValue, ...s.args);
+  const lastCheckedAt = monitors.reduce((latest, item) => item.last_checked_at && (!latest || item.last_checked_at > latest) ? item.last_checked_at : latest, null);
+  const runner = db.prepare("SELECT status, detail, checked_at FROM integration_health WHERE name = 'monitor_runner'").get();
+  let runnerStatus = runner?.status || "unknown";
+  if (runnerStatus === "ok" && (!runner.checked_at || Date.now() - Date.parse(runner.checked_at) > 10 * 60000)) runnerStatus = "stale";
+  return {
+    monitors: counts,
+    checks24h: { total: checks.total, successful: checks.successful, availabilityPercent: checks.total ? Math.round((checks.successful / checks.total) * 10000) / 100 : null, averageResponseMs: checks.average_response_ms == null ? null : Math.round(checks.average_response_ms) },
+    openMonitorIncidents,
+    certificates: { expired: certs.expired || 0, expiringWithin30Days: certs.expiring || 0 },
+    lastCheckedAt,
+    runner: { status: runnerStatus, detail: runner?.detail || "No successful monitoring-runner update has been recorded.", checkedAt: runner?.checked_at || null },
+    asOf: nowIso(),
+  };
 }
 
 function remove({ db, actor, params }) {
@@ -367,6 +425,7 @@ function deleteWindow({ db, actor, params }) {
 }
 
 export const routes = [
+  ["GET", "/api/monitoring/summary", monitoringSummary],
   ["GET", "/api/monitors", list],
   ["POST", "/api/monitors", create],
   ["GET", "/api/monitors/:id", get],

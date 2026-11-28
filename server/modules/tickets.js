@@ -15,6 +15,9 @@ const MAX_UPLOAD = 5 * 1024 * 1024;
 const TICKET_SELECT = `
   SELECT t.*, o.name AS organization_name, c.name AS creator_name, c.email AS creator_email, a.name AS assignee_name,
          d.name AS device_name, p.name AS policy_name,
+         pu.unit_number AS property_unit_number, pr.name AS property_room_name, pp.name AS property_name,
+         pb.name AS property_building_name, pf.name AS property_floor_name, fa.name AS facility_asset_name,
+         (SELECT id FROM maintenance_schedules ms WHERE ms.source_ticket_id = t.id) AS work_order_id,
          (SELECT COALESCE(SUM(minutes_spent), 0) FROM ticket_notes n WHERE n.ticket_id = t.id) AS minutes_logged
   FROM tickets t
   JOIN organizations o ON o.id = t.organization_id
@@ -22,6 +25,12 @@ const TICKET_SELECT = `
   LEFT JOIN users a ON a.id = t.assigned_to
   LEFT JOIN devices d ON d.id = t.device_id
   LEFT JOIN sla_policies p ON p.id = t.sla_policy_id
+  LEFT JOIN property_units pu ON pu.id = t.property_unit_id
+  LEFT JOIN property_rooms pr ON pr.id = t.property_room_id
+  LEFT JOIN property_floors pf ON pf.id = pu.floor_id
+  LEFT JOIN property_buildings pb ON pb.id = pf.building_id
+  LEFT JOIN properties pp ON pp.id = pb.property_id
+  LEFT JOIN facility_assets fa ON fa.id = t.facility_asset_id
 `;
 
 export function mapTicket(row, actor) {
@@ -55,6 +64,12 @@ export function mapTicket(row, actor) {
     sla,
     policyName: row.policy_name || "",
     reopenedCount: row.reopened_count,
+    serviceType: row.service_type || "",
+    propertyUnitId: row.property_unit_id || null,
+    propertyRoomId: row.property_room_id || null,
+    facilityAssetId: row.facility_asset_id || null,
+    propertyLocation: row.service_type ? [row.property_name, row.property_building_name, row.property_floor_name, row.property_unit_number ? `Unit ${row.property_unit_number}` : "", row.property_room_name].filter(Boolean).join(" / ") : "",
+    workOrderId: row.work_order_id || null,
   };
   if (actor && isStaff(actor)) {
     data.minutesLogged = row.minutes_logged;
@@ -167,6 +182,22 @@ function create({ db, actor, body }) {
   const priority = assertEnum(body.priority || "normal", PRIORITIES, "priority");
   const category = assertEnum(body.category || "other", CATEGORIES, "category");
   const impact = assertEnum(body.impact || "single_user", IMPACTS, "impact");
+  const serviceType = body.serviceType === undefined ? null : assertEnum(body.serviceType, ["power", "water_leak", "plumbing", "heating_cooling", "safety", "access", "elevator", "network", "other"], "property issue type");
+  let propertyUnitId = null;
+  let propertyRoomId = null;
+  if (serviceType) {
+    if (isStaff(actor)) throw new HttpError(400, "Use the staff ticket tools to log an issue on behalf of a resident.");
+    const roomId = assertId(body.propertyRoomId, "Affected room");
+    const residence = db.prepare(`SELECT r.unit_id FROM property_residents r
+      JOIN property_units u ON u.id = r.unit_id JOIN property_floors f ON f.id = u.floor_id
+      JOIN property_buildings b ON b.id = f.building_id JOIN properties p ON p.id = b.property_id
+      WHERE r.organization_id = ? AND lower(r.email) = lower(?) AND r.status = 'active' AND u.active = 1 AND p.active = 1
+      AND EXISTS (SELECT 1 FROM property_rooms pr WHERE pr.id = ? AND pr.unit_id = u.id AND pr.active = 1)
+      ORDER BY r.id LIMIT 1`).get(organizationId, actor.email, roomId);
+    if (!residence) throw new HttpError(403, "A verified active residence and room are required. Ask the property manager to confirm your unit and account email.");
+    propertyUnitId = residence.unit_id;
+    propertyRoomId = roomId;
+  }
   let requesterId = actor.id;
   if (isStaff(actor) && body.requesterId) {
     requesterId = assertId(body.requesterId, "Requester");
@@ -185,9 +216,9 @@ function create({ db, actor, body }) {
   const id = transaction(db, () => {
     const info = db.prepare(`
       INSERT INTO tickets (organization_id, created_by, title, description, priority, category, impact, device_id, status,
-        sla_policy_id, response_due_at, resolution_due_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)
-    `).run(organizationId, requesterId, title, description, priority, category, impact, deviceId, policy?.id ?? null, due.responseDue, due.resolutionDue, now, now);
+        sla_policy_id, response_due_at, resolution_due_at, created_at, updated_at, service_type, property_unit_id, property_room_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(organizationId, requesterId, title, description, priority, category, impact, deviceId, policy?.id ?? null, due.responseDue, due.resolutionDue, now, now, serviceType, propertyUnitId, propertyRoomId);
     const ticketId = Number(info.lastInsertRowid);
     const number = `OBC-${String(ticketId).padStart(6, "0")}`;
     db.prepare("UPDATE tickets SET number = ? WHERE id = ?").run(number, ticketId);
@@ -195,6 +226,12 @@ function create({ db, actor, body }) {
     audit(db, actor.id, "ticket.create", "ticket", ticketId, organizationId, { priority, category }, actor.ip);
     notifyUsers(db, staffIds(db), { title: `${priority === "urgent" ? "URGENT " : ""}New ticket ${number}`, body: `${org.name}: ${title}`, kind: "ticket", link: `tickets/${ticketId}` });
     notifyUsers(db, [requesterId], { title: `We received ${number}`, body: `${title}. ${due.responseDue ? `First response target: ${due.responseDue}.` : "No response target applies to this ticket."}`, kind: "ticket", link: `tickets/${ticketId}` });
+    if (serviceType) {
+      const managers = db.prepare(`SELECT DISTINCT m.user_id FROM property_managers m JOIN properties p ON p.id = m.property_id
+        JOIN property_buildings b ON b.property_id = p.id JOIN property_floors f ON f.building_id = b.id
+        JOIN property_units u ON u.floor_id = f.id WHERE u.id = ?`).all(propertyUnitId).map((row) => row.user_id);
+      notifyUsers(db, managers, { title: `Resident issue reported: ${title}`, body: `A resident reported ${serviceType.replaceAll("_", " ")}. Open the ticket to triage.`, kind: "ticket", link: `tickets/${ticketId}` });
+    }
     return ticketId;
   });
   return reply(201, detail(db, actor, id));

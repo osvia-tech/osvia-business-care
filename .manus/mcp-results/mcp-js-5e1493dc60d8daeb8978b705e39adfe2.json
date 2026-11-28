@@ -1,0 +1,150 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"location":"at <anonymous> (in-app-browser.js:2:107)"}
+Accessibility element 15120 is stale or missing
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?_maintenance_check=20261128-1336#/ai-operations".
+15066 AXWebArea OSVIA Business Care
+  15067 generic
+    15068 link Skip to content
+    15070 complementary
+      15071 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        15072 image OSVIA Technologies
+        15074 text Kampala, Uganda
+        15075 emphasis
+          15076 text Connecting the Future,
+          15077 LineBreak  
+          15078 text One Network at a Time
+      15079 navigation Main
+        15080 link Dashboard
+        15083 text OPERATIONS
+        15084 link Devices & Assets
+        15086 link Network Discovery
+        15088 link Monitoring
+        15090 link Tickets & Incidents
+        15092 link Incidents
+        15094 link Maintenance
+        15096 link Remote Support
+        15098 link AI Operations
+        15101 text BUSINESS
+        15102 link Organizations
+        15104 link Services & Plans
+        15106 link Billing & Payments
+        15108 link Reports & Analytics
+        15111 text ADMINISTRATION
+        15112 link Admin Console
+        15114 link Security & Access
+        15116 link System Health
+        15118 link Audit Log
+        15120 link Settings
+      15122 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        15123 strong
+          15124 text OSVIA SYSTEMS CARE
+        15126 text Professional IT support for a smarter, more secure business
+        15127 text Remote Support
+      15128 link OT osvia technologies Super administrator
+        15129 text OT
+        15130 strong
+          15131 text osvia technologies
+        15133 text Super administrator
+      15134 button Sign out
+    15137 banner
+      15138 button Open menu
+      15139 button Search devices, tickets, users, or anything (Ctrl+K)
+      15141 text System Online
+      15142 button Switch theme, Description: Switch light or dark theme
+      15143 link Notifications, Description: Notifications
+        15230 text 99+
+      15145 link System settings, Description: System settings
+      15146 link OT, Description: Open account
+    15148 main
+      15231 sectionheader
+        15232 heading AI Operations
+        15234 paragraph
+          15235 text OpenAI-assisted triage grounded in OSVIA's current status records. Recommendations are advisory; endpoint changes are not run by AI.
+        15236 button Sync MeshCentral
+        15238 button Refresh status
+      15240 paragraph
+        15241 text Portal evidence snapshot: 28 Nov 2026, 15:31. “Offline” means a fresh OSVIA check or MeshCentral agent sync reported offline; stale and unknown are shown separately.
+      15242 text Devices · fresh online
+      15243 text 2
+      15244 text Fresh reachability evidence
+      15245 text Devices · fresh offline
+      15246 text 0
+      15247 text Recent check reported offline
+      15248 text Devices · stale
+      15249 text 0
+      15250 text Last check is outside its freshness window
+      15251 text Devices · unknown
+      15252 text 2
+      15253 text Never checked or no usable status
+      15254 text Monitors · down
+      15255 text 0
+      15256 text 4 configured monitors
+      15257 text Monitors · stale / unknown
+      15258 text 0
+      15259 text Check freshness matters
+      15260 text Open incidents
+      15261 text 0
+      15262 text Critical 0 · major 0
+      15263 text Monitor check runner
+      15264 text Healthy
+      15265 text Updated this minute
+      15266 generic
+        15267 sectionheader
+          15268 heading Connected monitoring sources
+        15270 strong
+          15271 text OSVIA monitor runner
+        15273 text Checked 0 monitor(s).
+        15274 text Last update 28 Nov 2026, 15:31
+        15275 text ok
+        15276 strong
+          15277 text MeshCentral device agent sync
+        15279 text Synchronized 2 organization group(s): 0 new, 1 updated, 0 placed on the map.
+        15280 text Last check 28 Nov 2026, 15:31
+        15281 text ok
+      15282 generic
+        15283 sectionheader
+          15284 heading Ask the operations assistant
+        15286 text OpenAI is configured (gpt-5.6-luna). Analyze sends a minimized snapshot: status, source, timestamps, check type and sanitized error categories. Device/customer names, organization names, network addresses, serial numbers, and notes are excluded. Do not put credentials or personal data in your question. The analysis is not stored as chat history.
+        15287 LabelText
+          15288 text What should the assistant review?
+        15289 text field Example: Prioritize the offline and stale machines. Explain what is confirmed and what I should verify next.
+        15291 text The portal passes the current snapshot and your question to OpenAI for this request.
+        15292 button Analyze current status
+        15294 button Clear answer
+        15296 generic
+          15297 strong
+            15298 text Ready for triage
+          15299 paragraph
+            15300 text Ask a question or use the suggested request to analyze the current snapshot.
+      15301 generic
+        15302 sectionheader
+          15303 heading Devices requiring review
+        15305 paragraph
+          15306 text References such as D01 are local labels for the AI response and are not sent with device identity.
+        15307 article
+          15308 strong
+            15309 text D01 · pc1
+          15310 text Unknown
+          15312 text osvia technologies · OSVIA network probe · win11
+          15314 text Never checked · No recorded check
+          15315 link Open record
+        15317 article
+          15318 strong
+            15319 text D02 · anie
+          15320 text Unknown
+          15322 text osvia technologies · MeshCentral agent
+          15324 text Never checked · No recorded check
+          15325 link Open record
+      15327 generic
+        15328 sectionheader
+          15329 heading Monitors requiring review
+        15331 paragraph
+          15332 text Only monitor type, state, observation age, response and sanitized error category are used for AI analysis.
+        15333 strong
+          15334 text No attention items
+        15335 paragraph
+          15336 text There are no currently reported items in this category.
+  15337 status
+          15338 generic
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-2TLzAS\\OSVIA Business Care.png","mimeType":"image/png"}

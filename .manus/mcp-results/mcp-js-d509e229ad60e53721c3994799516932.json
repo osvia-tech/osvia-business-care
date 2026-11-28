@@ -1,0 +1,133 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"WAIT_TIMEOUT","method":"browser_click","callIndex":1,"nextAction":"observe_again"}
+ERROR WAIT_TIMEOUT cause=preparation_expired stage=input_preparation: The shared input preparation deadline expired without a current completed result; an earlier blocker is not current evidence.
+
+Inspect the reported failure at its known stage and current page evidence; do not repeat unchanged input, broaden the target or replay uncertain effects.
+ERROR WAIT_TIMEOUT
+{"control":{"documentRevision":"rev_7b016239-b3ff-49bd-a521-8f8be49e2cf3","error":{"cause":"preparation_expired","code":"WAIT_TIMEOUT","retryable":true,"stage":"input_preparation"},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+ERROR WAIT_TIMEOUT
+{"control":{"documentRevision":"rev_7b016239-b3ff-49bd-a521-8f8be49e2cf3","error":{"cause":"preparation_expired","code":"WAIT_TIMEOUT","retryable":true,"stage":"input_preparation"},"requiresSnapshot":true,"status":"error","tabId":"tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?_maintenance_check=20261128-1336#/maintenance".
+14903 AXWebArea OSVIA Business Care
+  14904 generic
+    14905 link Skip to content
+    14907 complementary
+      14908 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        14909 image OSVIA Technologies
+        14911 text Kampala, Uganda
+        14912 emphasis
+          14913 text Connecting the Future,
+          14914 LineBreak  
+          14915 text One Network at a Time
+      14916 navigation Main
+        14917 link Dashboard
+        14920 text OPERATIONS
+        14921 link Devices & Assets
+        14923 link Network Discovery
+        14925 link Monitoring
+        14927 link Tickets & Incidents
+        14929 link Incidents
+        14931 link Maintenance
+        14933 link Remote Support
+        14936 text BUSINESS
+        14937 link Organizations
+        14939 link Services & Plans
+        14941 link Billing & Payments
+        14943 link Reports & Analytics
+        14946 text ADMINISTRATION
+        14947 link Admin Console
+        14949 link Security & Access
+        14951 link System Health
+        14953 link Audit Log
+        14955 link Settings
+      14957 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        14958 strong
+          14959 text OSVIA SYSTEMS CARE
+        14961 text Professional IT support for a smarter, more secure business
+        14962 text Remote Support
+      14963 link OT osvia technologies Super administrator
+        14964 text OT
+        14965 strong
+          14966 text osvia technologies
+        14968 text Super administrator
+      14969 button Sign out
+    14971 banner
+      14972 button Open menu
+      14973 button Search devices, tickets, users, or anything (Ctrl+K)
+      14975 text System Online
+      14976 button Switch theme, Description: Switch light or dark theme
+      14977 link Notifications, Description: Notifications
+        14978 text 99+
+      14979 link System settings, Description: System settings
+      14980 link OT, Description: Open account
+    14982 main
+      14983 sectionheader
+        14984 heading Preventive maintenance
+        14986 paragraph
+          14987 text Plan care, see what needs attention, and record the post-work check separately. Due status is a schedule date, not live device-health telemetry.
+        14988 button Download report
+        14990 button Record work
+        14992 button Plan maintenance
+      14994 navigation
+        14995 link Planned
+        14997 link Completed work
+      14999 generic Maintenance summary
+        15000 link Active plans 1 One-off and recurring tasks
+          15001 text Active plans
+          15002 text 1
+          15003 text One-off and recurring tasks
+        15004 link Overdue 0 Past their due date
+          15005 text Overdue
+          15006 text 0
+          15007 text Past their due date
+        15008 link Due in 7 days 1 Schedule dates · as of 28 Nov 2026
+          15009 text Due in 7 days
+          15010 text 1
+          15011 text Schedule dates · as of 28 Nov 2026
+        15012 link Work logged · 30 days 0 Recorded maintenance entries
+          15013 text Work logged · 30 days
+          15014 text 0
+          15015 text Recorded maintenance entries
+      15016 combo box Due, Value: All planned, Secondary actions: Expand
+        15017 option All planned, selected
+        15018 option Overdue only
+        15019 option Due in next 7 days
+      15020 combo box Technician, Value: Anyone, Secondary actions: Expand
+        15021 option Anyone, selected
+        15022 option Assigned to me
+      15023 table
+        15024 row
+          15025 cell TASK ram fix please make sure everything is working perfectly No completion logged yet
+            15026 generic
+            15027 strong
+              15028 text ram fix
+            15030 text please make sure everything is working perfectly
+            15032 text No completion logged yet
+          15033 cell ORGANIZATION rmg
+            15034 generic
+            15035 text rmg
+          15036 cell DEVICE —
+            15037 generic
+            15038 text —
+          15039 cell DUE Due today 28 Nov 2026
+            15040 generic
+            15042 text Due today
+            15044 text 28 Nov 2026
+          15045 cell REPEATS Every 1 days
+            15046 generic
+            15047 text Every 1 days
+          15048 cell TECHNICIAN osvia technologies
+            15049 generic
+            15050 text osvia technologies
+          15051 cell Complete Edit
+            15052 button Complete
+            15054 button Edit
+      15056 text 1–1 of 1
+      15057 button Previous, disabled
+      15059 text Page 1 of 1
+      15060 button Next, disabled
+  15062 status
+        15063 MenuListPopup
+        15064 MenuListPopup
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-g5kxH8\\OSVIA Business Care.png","mimeType":"image/png"}

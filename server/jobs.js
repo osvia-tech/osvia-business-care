@@ -72,7 +72,7 @@ export function maintenanceReminders(db, now = new Date()) {
   const today = todayUtc(now);
   const rows = db.prepare(`
     SELECT s.*, o.name AS organization_name FROM maintenance_schedules s JOIN organizations o ON o.id = s.organization_id
-    WHERE s.active = 1 AND o.status = 'active' AND s.next_due <= ? AND (s.reminder_sent_for IS NULL OR s.reminder_sent_for != s.next_due)
+    WHERE s.work_order = 0 AND s.active = 1 AND o.status = 'active' AND s.next_due <= ? AND (s.reminder_sent_for IS NULL OR s.reminder_sent_for != s.next_due)
   `).all(addDays(today, 3));
   for (const s of rows) {
     const overdue = s.next_due < today;
@@ -83,7 +83,26 @@ export function maintenanceReminders(db, now = new Date()) {
       db.prepare("UPDATE maintenance_schedules SET reminder_sent_for = next_due WHERE id = ?").run(s.id);
     });
   }
-  return rows.length;
+  const workOrders = db.prepare(`
+    SELECT s.*, o.name AS organization_name FROM maintenance_schedules s JOIN organizations o ON o.id = s.organization_id
+    WHERE s.work_order = 1 AND s.work_order_status IN ('open','in_progress','on_hold') AND s.active = 1 AND o.status = 'active'
+      AND s.next_due <= ? AND (s.reminder_sent_for IS NULL OR s.reminder_sent_for != s.next_due)
+  `).all(addDays(today, 3));
+  for (const order of workOrders) {
+    const overdue = order.next_due < today;
+    transaction(db, () => {
+      const recipients = order.assigned_to ? [order.assigned_to, ...staffIds(db, ["admin"])] : staffIds(db);
+      notifyUsers(db, recipients, {
+        title: `${overdue ? "Overdue" : "Due soon"}: facilities work order ${order.title}`,
+        body: `${order.organization_name}, target ${order.next_due}. Open Facilities work orders to update progress.`,
+        kind: "maintenance",
+        link: "properties?tab=work-orders",
+        marker: `facilities-work-order:${order.id}:${order.next_due}`,
+      });
+      db.prepare("UPDATE maintenance_schedules SET reminder_sent_for = next_due WHERE id = ?").run(order.id);
+    });
+  }
+  return rows.length + workOrders.length;
 }
 
 export function billingJobs(db, now = new Date()) {

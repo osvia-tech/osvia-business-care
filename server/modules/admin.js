@@ -10,6 +10,8 @@ import { mapLocation } from "../location.js";
 import { checkHealth, meshConfigured, syncDevices } from "../meshcentral.js";
 import { meshIncidents, monitorFreshness } from "../monitoring.js";
 import { smtpConfigured } from "../notify.js";
+import { getOpenAIConfig, requestOpenAI } from "../openai.js";
+import { sealSecret } from "../security.js";
 import { assertEmail, assertInt, assertText, likePattern, nowIso, optionalText, pageParams, todayUtc } from "../validate.js";
 import { aheadFor } from "../horizon.js";
 import { checkHost, normalizeCheckHost } from "../troubleshoot.js";
@@ -351,6 +353,63 @@ function updateSettings({ db, actor, body }) {
   return getSettings({ db, actor });
 }
 
+function getAIProviderSettings({ db, actor }) {
+  requireRole(actor, "admin");
+  const config = getOpenAIConfig(db);
+  return { configured: Boolean(config.key), model: config.model, source: config.source };
+}
+
+function updateAIProviderSettings({ db, actor, body }) {
+  requireRole(actor, "admin");
+  if (body.clearApiKey !== undefined && typeof body.clearApiKey !== "boolean") throw new HttpError(400, "Invalid key-removal request.");
+  if (body.clearApiKey && typeof body.apiKey === "string" && body.apiKey.trim()) throw new HttpError(400, "Save a new key or remove the saved key, not both.");
+  const changed = [];
+  if (body.apiKey !== undefined) {
+    if (typeof body.apiKey !== "string") throw new HttpError(400, "The OpenAI key must be text.");
+    const apiKey = body.apiKey.trim();
+    if (apiKey) {
+      if (apiKey.length < 20 || apiKey.length > 512 || /\s/.test(apiKey)) throw new HttpError(400, "The OpenAI key format is not valid. Paste the key without spaces or line breaks.");
+      db.prepare("INSERT INTO settings (key, value) VALUES ('openai_api_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(sealSecret(apiKey));
+      changed.push("apiKey");
+    }
+  }
+  if (body.clearApiKey) {
+    db.prepare("DELETE FROM settings WHERE key = 'openai_api_key'").run();
+    changed.push("apiKey");
+  }
+  if (body.model !== undefined) {
+    const model = String(body.model || "").trim();
+    if (!model || model.length > 100 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model)) throw new HttpError(400, "Enter a valid OpenAI model ID using letters, numbers, periods, underscores or hyphens.");
+    db.prepare("INSERT INTO settings (key, value) VALUES ('openai_model', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(model);
+    changed.push("model");
+  }
+  const config = getOpenAIConfig(db);
+  audit(db, actor.id, "settings.ai_provider.update", "integration", "openai", null, { changed, configured: Boolean(config.key), model: config.model, source: config.source }, actor.ip);
+  return { configured: Boolean(config.key), model: config.model, source: config.source };
+}
+
+async function testAIProvider({ db, actor, services }) {
+  requireRole(actor, "admin");
+  rateLimit(db, `openai-test:${actor.id}`, 5, 15, "OpenAI connection tests are limited to 5 every 15 minutes.");
+  const config = getOpenAIConfig(db);
+  if (!config.key) throw new HttpError(503, "OpenAI is not configured. Add the key in Settings → AI provider.");
+  try {
+    await requestOpenAI({
+      key: config.key,
+      model: config.model,
+      instructions: "This is a provider connection test. Do not analyze or change anything. Reply with the word OK.",
+      input: "Reply with OK.",
+      maxOutputTokens: 16,
+      fetcher: services?.openAIFetch || globalThis.fetch,
+    });
+    audit(db, actor.id, "integration.openai.test", "integration", "openai", null, { status: "ok", model: config.model }, actor.ip);
+    return { ok: true, model: config.model, detail: "OpenAI accepted the request and returned text." };
+  } catch (error) {
+    audit(db, actor.id, "integration.openai.test", "integration", "openai", null, { status: error.status === 429 ? "limited" : "error", model: config.model, httpStatus: error.status || 502 }, actor.ip);
+    throw error;
+  }
+}
+
 function system({ db, actor }) {
   requireStaff(actor);
   const outbox = db.prepare("SELECT status, COUNT(*) AS n FROM email_outbox GROUP BY status").all();
@@ -479,6 +538,9 @@ export const routes = [
   ["GET", "/api/audit/export.csv", auditCsv],
   ["GET", "/api/settings", getSettings],
   ["PATCH", "/api/settings", updateSettings],
+  ["GET", "/api/settings/ai-provider", getAIProviderSettings],
+  ["PATCH", "/api/settings/ai-provider", updateAIProviderSettings],
+  ["POST", "/api/settings/ai-provider/test", testAIProvider],
   ["GET", "/api/system", system],
   ["POST", "/api/integrations/meshcentral/check", meshCheck],
   ["POST", "/api/integrations/meshcentral/sync", meshSync],
