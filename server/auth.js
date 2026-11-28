@@ -189,7 +189,7 @@ export function login(ctx) {
     throw new HttpError(403, "This organization's access is suspended. Contact OSVIA TECHNOLOGIES.");
   }
   db.prepare("DELETE FROM login_attempts WHERE bucket = ?").run(bucket);
-  if (user.mfa_enabled === 1 && staffMfaRequired(db)) {
+  if (user.mfa_enabled === 1) {
     const challenge = randomId();
     db.prepare("INSERT INTO mfa_challenges (id, user_id, expires_at) VALUES (?, ?, ?)").run(hashToken(challenge), user.id, new Date(Date.now() + 5 * 60000).toISOString());
     return { mfaRequired: true, challenge };

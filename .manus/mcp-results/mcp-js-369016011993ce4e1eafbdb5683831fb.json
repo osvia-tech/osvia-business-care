@@ -1,0 +1,5 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"BROWSER_ERROR","method":"browser_locator_read","callIndex":1,"nextAction":"inspect_before_retry"}
+Invalid arguments for browser_locator_read: validating root: validating /properties/timeoutMs: maximum: 15000/1 is greater than 10000.000000
+Invalid arguments for browser_locator_read: validating root: validating /properties/timeoutMs: maximum: 15000/1 is greater than 10000.000000
+Post-cell observation unavailable. Execution status is unchanged; effects may be partial or uncertain. Observe before continuing; do not replay completed or uncertain actions. Capture timed out or was cancelled within the single 3000ms budget.

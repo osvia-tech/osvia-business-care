@@ -1,5 +1,7 @@
 import dns from "node:dns/promises";
-import { pingHost, tcpOpen } from "./probe.js";
+import tls from "node:tls";
+import { HttpError } from "./errors.js";
+import { assertHost, pingHost, tcpOpen } from "./probe.js";
 
 const PORTS = [
   [22, "SSH"],
@@ -153,6 +155,139 @@ async function resolveHost(host) {
   } catch {
     return { ok: false, address: null, error: "The name did not resolve from the OSVIA server." };
   }
+}
+
+export function normalizeCheckHost(value) {
+  let host = String(value || "").trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(host)) {
+    try {
+      host = new URL(host).hostname;
+    } catch {
+      throw new HttpError(400, "Enter an IP address or hostname.");
+    }
+  } else if (/^[^:]+:\d+$/.test(host)) {
+    host = host.replace(/:\d+$/, "");
+  }
+  return assertHost(host);
+}
+
+async function dnsRecords(host) {
+  const [v4, v6] = await Promise.all([
+    dns.resolve4(host).then((rows) => rows.slice(0, 4)).catch(() => []),
+    dns.resolve6(host).then((rows) => rows.slice(0, 4)).catch(() => []),
+  ]);
+  return { v4, v6 };
+}
+
+function readCertificate(host) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: 4000 }, () => {
+      const cert = socket.getPeerCertificate();
+      const authorized = socket.authorized;
+      const error = socket.authorizationError;
+      socket.end();
+      if (!cert || !cert.valid_to) {
+        finish({ ok: false, days: null, error: "The server did not present a certificate." });
+        return;
+      }
+      const expires = Date.parse(cert.valid_to);
+      const days = Number.isNaN(expires) ? null : Math.floor((expires - Date.now()) / 86400000);
+      const names = [cert.subject?.CN, ...(String(cert.subjectaltname || "").split(",").map((item) => item.trim().replace(/^DNS:/i, "")))].filter(Boolean);
+      finish({
+        ok: days !== null && days >= 0,
+        days,
+        subject: cert.subject?.CN || names[0] || "",
+        issuer: cert.issuer?.O || cert.issuer?.CN || "",
+        authorized,
+        error: authorized ? "" : String(error || "The certificate name is not trusted."),
+        names: [...new Set(names)].slice(0, 4),
+      });
+    });
+    socket.setTimeout(4000, () => {
+      socket.destroy();
+      finish({ ok: false, days: null, error: "The certificate check timed out." });
+    });
+    socket.once("error", () => finish({ ok: false, days: null, error: "Could not read the certificate." }));
+  });
+}
+
+export function readinessReport({ dns: lookup, ping, ports = [], tls: certificate, web }) {
+  const open = ports.filter((item) => item.open);
+  const reachable = Boolean(ping?.ok) || open.length > 0;
+  const https = ports.some((item) => item.port === 443 && item.open);
+  const http = ports.some((item) => item.port === 80 && item.open);
+  const steps = [
+    { name: "Name", ok: Boolean(lookup?.ok), detail: lookup?.ok ? [lookup.address, ...(lookup.v4 || []), ...(lookup.v6 || [])].filter((item, index, list) => item && list.indexOf(item) === index).slice(0, 4).join(", ") : (lookup?.error || "The name did not resolve.") },
+    { name: "Reach", ok: reachable, detail: ping?.ok ? "Ping replies." : open.length ? `No ping. ${open.map((item) => item.name).join(", ")} answered.` : "Nothing answered." },
+  ];
+  if (https || http) steps.push({ name: "Door", ok: true, detail: https ? "HTTPS is open." : "Only plain HTTP is open." });
+  if (certificate) {
+    const detail = certificate.days === null || certificate.days === undefined
+      ? (certificate.error || "No certificate.")
+      : `${certificate.days} days left${certificate.issuer ? ` · ${certificate.issuer}` : ""}${certificate.authorized ? "" : certificate.error ? ` · ${certificate.error}` : ""}`;
+    steps.push({ name: "Certificate", ok: Boolean(certificate.ok && certificate.days >= 14 && certificate.authorized), detail });
+  }
+  if (web) steps.push({ name: "Page", ok: Boolean(web.ok), detail: web.status ? `HTTP ${web.status} in ${web.ms} ms.` : (web.error || "No page.") });
+
+  let state = "go";
+  let headline = "Ready. The path from the OSVIA server to this address works.";
+  if (!lookup?.ok) {
+    state = "stop";
+    headline = "Stop. The name does not resolve, so nothing behind it can be trusted.";
+  } else if (!reachable) {
+    state = "stop";
+    headline = "Stop. The name resolves, but the computer or site did not answer.";
+  } else if (certificate?.days != null && certificate.days < 0) {
+    state = "stop";
+    headline = "Stop. The certificate has expired, so browsers will refuse the site.";
+  } else if (certificate?.days != null && certificate.days < 14) {
+    state = "watch";
+    headline = `Watch. The certificate expires in ${certificate.days} days. Renew it before customers are locked out.`;
+  } else if (https && certificate && !certificate.authorized) {
+    state = "watch";
+    headline = "Watch. The site answers, but the certificate is not trusted for this name.";
+  } else if (web && !web.ok) {
+    state = "watch";
+    headline = "Watch. The door is open, but the page returned an error.";
+  } else if (http && !https) {
+    state = "watch";
+    headline = "Watch. The site is on plain HTTP, so browsers will not treat it as secure.";
+  }
+  return { state, headline, steps };
+}
+
+async function webProbe(host, secure) {
+  const url = `${secure ? "https" : "http"}://${host}/`;
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(url, { method: "GET", redirect: "manual", signal: controller.signal });
+    return { ok: response.status > 0 && response.status < 500, status: response.status, ms: Date.now() - started };
+  } catch {
+    return { ok: false, status: null, ms: Date.now() - started, error: "No web page answered." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkHost(value) {
+  const host = normalizeCheckHost(value);
+  const report = await diagnoseHost(host);
+  const records = await dnsRecords(host);
+  report.dns.v4 = records.v4;
+  report.dns.v6 = records.v6;
+  const https = report.ports.some((item) => item.port === 443 && item.open);
+  const http = report.ports.some((item) => item.port === 80 && item.open);
+  const web = https || http ? await webProbe(host, https) : null;
+  const certificate = https ? await readCertificate(host) : null;
+  return { ...report, web, tls: certificate, readiness: readinessReport({ dns: report.dns, ping: report.ping, ports: report.ports, tls: certificate, web }) };
 }
 
 export async function diagnoseHost(host, extraPort = null) {

@@ -1,0 +1,146 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"STALE_PAGE","method":"browser_navigate","callIndex":1,"nextAction":"observe_again"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_01271832-396f-4d9e-a167-d8a41bc74a60","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_953622c7-4a92-47a1-aedc-f60dd90d0890"},"kind":"error","schema":"manus.browser/v1"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_01271832-396f-4d9e-a167-d8a41bc74a60","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_953622c7-4a92-47a1-aedc-f60dd90d0890"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/#/map".
+1915 AXWebArea OSVIA Business Care
+  1916 generic
+    1917 link Skip to content
+    1919 complementary
+      1920 link OSVIA TECH BUSINESS CARE
+        1921 image OSVIA TECH
+        1922 text BUSINESS CARE
+      1923 navigation Main
+        1924 link Dashboard
+        1926 link Tickets
+        1928 link Organizations
+        1930 link Devices
+        1932 link Map
+        1934 link Remote desk
+        1936 link Maintenance
+        1938 link Monitoring
+        1940 link Incidents
+        1942 link Billing
+        1944 link Reports
+        1946 link OSVIA team
+        1948 link Audit log
+        1950 link Settings
+      1952 link OT osvia technologies Super administrator
+        1953 text OT
+        1954 strong
+          1955 text osvia technologies
+        1957 text Super administrator
+      1958 button Sign out
+    1960 banner
+      1961 button Open menu
+      1963 text OSVIA TECHNOLOGIES
+      1964 button Search or jump to a page (Ctrl+K)
+      1966 text LIVE
+      1967 button Switch theme, Description: Switch light or dark theme
+      1968 link Notifications, Description: Notifications
+        1969 text 99+
+      1970 link Account, Description: Account
+    1971 main
+      1972 sectionheader
+        1973 heading Device map
+        1975 paragraph
+          1976 text Press a device to see it on Google Maps. Positions come from MeshCentral agent GPS first, then the agent's public IP, then a staff pin.
+        1977 button Detect devices
+      1979 complementary
+        1980 list
+          1981 list item OSVIA-HOME-SERVER Online osvia technologies On-site
+            1982 strong
+              1983 text OSVIA-HOME-SERVER
+            1985 text Online
+            1987 text osvia technologies
+            1989 text On-site
+      1990 Iframe Google Map of OSVIA-HOME-SERVER
+      1991 strong
+        1992 text OSVIA-HOME-SERVER
+      1994 text osvia technologies
+      1996 text On-site GPS · 10 Oct 2026, 12:51 · On-site
+      1997 link Open in Google Maps
+      1999 link Device
+      2002 text 2 device(s) have no public position yet. MeshCentral GPS, a public IP, or a staff pin is required — a private office address cannot appear on Google Maps.
+      2003 list
+        2004 list item
+          2005 link linux ser1
+          2007 text Online
+          2009 text osvia technologies
+        2010 list item
+          2011 link pc1
+          2013 text Unknown
+          2015 text osvia technologies
+        2016 AXWebArea
+          2019 generic
+          2021 element Map, Description: Keystroke Action Left arrow Move left. Right arrow Move right. Up arrow Move up. Down arrow Move down. + Zoom in. - Zoom out. Home Jump left by 75%. End Jump right by 75%. Page Up Jump up by 75%. Page Down Jump down by 75%.
+            2023 button Keyboard shortcuts, Description: Keyboard shortcuts
+            2024 region Map, Description: Keystroke Action Left arrow Move left. Right arrow Move right. Up arrow Move up. Down arrow Move down. + Zoom in. - Zoom out. Home Jump left by 75%. End Jump right by 75%. Page Up Jump up by 75%. Page Down Jump down by 75%.
+            2025 generic
+              2026 element
+                2027 generic
+                  2030 generic
+                    2031 generic
+                    2032 generic
+                    2033 generic
+                    2034 generic
+                    2035 generic
+                    2036 generic
+                    2037 generic
+                    2038 generic
+                    2039 generic
+                  2040 generic
+                  2041 generic
+                  2042 generic
+                  2044 generic
+                    2045 generic
+                    2046 generic
+                    2047 generic
+                    2048 generic
+                    2049 generic
+                    2050 generic
+                    2051 generic
+                    2052 generic
+                    2053 generic
+                2054 element
+                  2055 generic
+                    2056 generic
+                    2057 generic
+                    2058 element
+                      2059 generic
+                    2060 generic
+              2061 generic
+              2063 generic
+              2065 group
+                2066 group
+                  2067 button Map camera controls, Description: Map camera controls, Secondary actions: Expand
+              2070 element
+                2071 button Show satellite imagery, Description: Show satellite imagery
+                  2072 generic
+                  2073 element
+                    2074 region Map
+                      2075 element
+                        2076 element
+              2079 image Google
+              2081 generic
+                2082 group
+                  2083 generic
+                  2085 button Keyboard shortcuts
+                    2086 text Keyboard shortcuts
+                2087 group
+                  2088 generic
+                  2090 text Map data ©2026 Google
+                2091 group
+                  2092 generic
+                  2094 link Terms (opens in new tab)
+                    2095 text Terms
+                2096 group
+                  2097 generic
+                  2099 link Report a map error (opens in new tab), Description: Report errors in the road map or imagery to Google
+                    2100 text Report a map error
+        2017 AXWebArea
+        2018 AXWebArea
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-JqIA5w\\OSVIA Business Care.png","mimeType":"image/png"}

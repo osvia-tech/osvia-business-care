@@ -1,0 +1,7 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"STALE_PAGE","method":"browser_navigate","callIndex":1,"nextAction":"observe_again"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_263e3606-6603-4a73-a67d-2a0c5b117cc7","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_d68df39c-1040-4bf6-b9bc-fb6b0270f6c8"},"kind":"error","schema":"manus.browser/v1"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_263e3606-6603-4a73-a67d-2a0c5b117cc7","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_d68df39c-1040-4bf6-b9bc-fb6b0270f6c8"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell observation unavailable. Execution status is unchanged; effects may be partial or uncertain. Observe before continuing; do not replay completed or uncertain actions. Capture timed out or was cancelled within the single 3000ms budget.

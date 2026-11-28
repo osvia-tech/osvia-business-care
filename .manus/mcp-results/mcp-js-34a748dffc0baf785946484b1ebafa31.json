@@ -1,0 +1,7 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"RESULT_TOO_LARGE","method":"browser_snapshot","callIndex":1,"nextAction":"observe_again"}
+ERROR RESULT_TOO_LARGE
+{"control":{"documentRevision":"rev_5aeb08b3-ebb9-4448-9c92-5dd99bd21435","error":{"code":"RESULT_TOO_LARGE","retryable":false},"requiresSnapshot":true,"status":"error","tabId":"tab_d68df39c-1040-4bf6-b9bc-fb6b0270f6c8"},"kind":"error","schema":"manus.browser/v1","warnings":["Complete AX read exceeded its bounded result budget. Use targeted DOM or locator reads instead. No partial AX state was published."]}
+ERROR RESULT_TOO_LARGE
+{"control":{"documentRevision":"rev_5aeb08b3-ebb9-4448-9c92-5dd99bd21435","error":{"code":"RESULT_TOO_LARGE","retryable":false},"requiresSnapshot":true,"status":"error","tabId":"tab_d68df39c-1040-4bf6-b9bc-fb6b0270f6c8"},"kind":"error","schema":"manus.browser/v1","warnings":["Complete AX read exceeded its bounded result budget. Use targeted DOM or locator reads instead. No partial AX state was published."]}
+Post-cell observation unavailable. Execution status is unchanged; effects may be partial or uncertain. Observe before continuing; do not replay completed or uncertain actions. Capture timed out or was cancelled within the single 3000ms budget.

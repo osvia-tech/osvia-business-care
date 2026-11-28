@@ -53,11 +53,20 @@ describe("device status history from real checks", () => {
     const port = listener.address().port;
     const created = await admin.post("/api/devices", { organizationId: orgA, name: "Server room switch", address: "127.0.0.1", checkPort: port });
     const id = created.data.device.id;
+    assert.equal(created.status, 201);
+    assert.equal(created.data.device.reachability, "online", "registration immediately records the local TCP response");
+    assert.ok(created.data.device.lastChecked, "the initial check timestamp is returned");
 
     assert.equal((await admin.post(`/api/devices/${id}/check`)).data.device.reachability, "online");
     assert.equal((await admin.post(`/api/devices/${id}/check`)).data.device.reachability, "online");
     await new Promise((resolve) => listener.close(resolve));
+    const firstFailure = await admin.post("/api/devices", { organizationId: orgA, name: "Unreachable new device", address: "127.0.0.1", checkPort: port });
+    assert.equal(firstFailure.status, 201, "a failed initial probe does not prevent registration");
+    assert.equal(firstFailure.data.device.reachability, "offline");
+    assert.ok(firstFailure.data.device.lastChecked);
+    assert.equal(server.db.prepare("SELECT COUNT(*) AS n FROM incidents WHERE device_id = ?").get(firstFailure.data.device.id).n, 0, "first no-response is not an outage incident");
     assert.equal((await admin.post(`/api/devices/${id}/check`)).data.device.reachability, "offline");
+    assert.equal(server.db.prepare("SELECT COUNT(*) AS n FROM incidents WHERE device_id = ?").get(id).n, 1, "a previously online device opening an outage does create an incident");
 
     const report = await custA.get(`/api/devices/${id}/availability?days=7`);
     assert.equal(report.status, 200);

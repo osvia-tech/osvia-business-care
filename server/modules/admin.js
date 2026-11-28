@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isStaff, requireRole, requireStaff, staffMfaRequired } from "../auth.js";
+import { isStaff, rateLimit, requireRole, requireStaff, staffMfaRequired } from "../auth.js";
 import { backupDatabase, pruneBackups } from "../backup.js";
 import { streamCsv } from "../csv.js";
 import { audit, schemaVersion } from "../db.js";
@@ -11,6 +11,8 @@ import { checkHealth, meshConfigured, syncDevices } from "../meshcentral.js";
 import { meshIncidents, monitorFreshness } from "../monitoring.js";
 import { smtpConfigured } from "../notify.js";
 import { assertEmail, assertInt, assertText, likePattern, nowIso, optionalText, pageParams, todayUtc } from "../validate.js";
+import { aheadFor } from "../horizon.js";
+import { checkHost, normalizeCheckHost } from "../troubleshoot.js";
 import { mapEvent } from "./history.js";
 
 const ACTIVE = "('new','open','in_progress','pending_customer')";
@@ -175,6 +177,7 @@ function dashboard({ db, actor }) {
       byStatus: Object.fromEntries(db.prepare(`SELECT t.status, COUNT(*) AS n FROM tickets t WHERE t.status IN ${ACTIVE} AND ${ticketScope} GROUP BY t.status`).all(...ticketArgs).map((r) => [r.status, r.n])),
       byPriority: Object.fromEntries(db.prepare(`SELECT t.priority, COUNT(*) AS n FROM tickets t WHERE t.status IN ${ACTIVE} AND ${ticketScope} GROUP BY t.priority`).all(...ticketArgs).map((r) => [r.priority, r.n])),
       trend: ticketTrend(db, ticketScope, ticketArgs),
+      ahead: aheadFor(db, actor),
     };
     if (actor.role === "admin") {
       Object.assign(data, {
@@ -220,6 +223,7 @@ function dashboard({ db, actor }) {
     liveDevices: liveDevices(db, mine ? "d.organization_id = ? AND d.assigned_user_id = ?" : "d.organization_id = ?", mine ? [orgId, actor.id] : [orgId]),
     statusChanges: statusChanges(db, mine ? "d.organization_id = ? AND d.assigned_user_id = ?" : "d.organization_id = ?", mine ? [orgId, actor.id] : [orgId]),
     monitors: liveMonitors(db, mine ? "m.organization_id = ? AND m.customer_visible = 1" : "m.organization_id = ? AND m.customer_visible = 1", [orgId]),
+    ahead: aheadFor(db, actor),
     recentIncidents: db.prepare(`
       SELECT id, title, severity, status, started_at FROM incidents
       WHERE organization_id = ? AND customer_visible = 1 ${mine ? "AND (device_id IS NULL OR device_id IN (SELECT id FROM devices WHERE assigned_user_id = ?))" : ""}
@@ -400,8 +404,74 @@ function createBackup({ db, actor }) {
   return { name: path.basename(file), message: "Backup written on the server. Copy the backups folder to another machine or drive." };
 }
 
+function hostOf(target) {
+  const text = String(target || "").trim();
+  if (!text) return "";
+  try {
+    if (text.includes("://")) return new URL(text).hostname.toLowerCase();
+  } catch {
+    /* a plain host name is compared as typed */
+  }
+  return text.replace(/:\d+$/, "").toLowerCase();
+}
+
+function sameHost(value, host) {
+  return String(value || "").trim().toLowerCase() === host;
+}
+
+function mayCheck(db, actor, host) {
+  if (isStaff(actor)) return true;
+  const org = actor.organizationId;
+  const assigned = actor.role === "customer_user" ? " AND assigned_user_id = ?" : "";
+  const args = actor.role === "customer_user" ? [org, actor.id] : [org];
+  const devices = db.prepare(`SELECT address, last_seen_ip FROM devices WHERE organization_id = ? AND archived_at IS NULL${assigned}`).all(...args);
+  if (devices.some((row) => sameHost(row.address, host) || sameHost(row.last_seen_ip, host))) return true;
+  if (actor.role === "customer_user") return false;
+  const monitors = db.prepare("SELECT target FROM monitors WHERE organization_id = ? AND active = 1 AND customer_visible = 1").all(org);
+  return monitors.some((row) => hostOf(row.target) === host);
+}
+
+function knownRecords(db, actor, host) {
+  const deviceSql = ["d.archived_at IS NULL", "(lower(ifnull(d.address, '')) = ? OR lower(ifnull(d.last_seen_ip, '')) = ?)"];
+  const deviceArgs = [host, host];
+  const monitorSql = [];
+  const monitorArgs = [];
+  if (!isStaff(actor)) {
+    deviceSql.push("d.organization_id = ?");
+    deviceArgs.push(actor.organizationId);
+    monitorSql.push("m.organization_id = ?");
+    monitorArgs.push(actor.organizationId);
+    if (actor.role === "customer_user") {
+      deviceSql.push("d.assigned_user_id = ?");
+      deviceArgs.push(actor.id);
+    }
+  }
+  const devices = db.prepare(`
+    SELECT d.id, d.name, o.name AS organization_name FROM devices d
+    JOIN organizations o ON o.id = d.organization_id
+    WHERE ${deviceSql.join(" AND ")} ORDER BY d.name LIMIT 5
+  `).all(...deviceArgs).map((row) => ({ id: row.id, name: row.name, organizationName: isStaff(actor) ? row.organization_name : "" }));
+  const scoped = monitorSql.length ? monitorSql.join(" AND ") : "1 = 1";
+  const monitors = db.prepare(`SELECT m.id, m.name, m.target FROM monitors m WHERE ${scoped}`).all(...monitorArgs)
+    .filter((row) => hostOf(row.target) === host)
+    .slice(0, 5)
+    .map((row) => ({ id: row.id, name: row.name }));
+  return { devices, monitors };
+}
+
+async function checkTool({ db, actor, body }) {
+  rateLimit(db, `tool-check:${actor.id}`, 20, 15, "Too many checks. Wait a few minutes and try again.");
+  const host = normalizeCheckHost(body?.host).toLowerCase();
+  if (!mayCheck(db, actor, host)) {
+    throw new HttpError(403, "You can only check computers and websites that belong to your organization.");
+  }
+  const report = await checkHost(host);
+  return { ...report, ...knownRecords(db, actor, host) };
+}
+
 export const routes = [
   ["GET", "/api/dashboard", dashboard],
+  ["POST", "/api/tools/check", checkTool],
   ["GET", "/api/notifications", listNotifications, { mfaExempt: true }],
   ["POST", "/api/notifications/:id/read", readNotification, { mfaExempt: true }],
   ["POST", "/api/notifications/read-all", readAll, { mfaExempt: true }],

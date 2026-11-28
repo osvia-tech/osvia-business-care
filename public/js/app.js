@@ -13,21 +13,24 @@ const ALL = ["admin", "technician", "customer_admin", "customer_user"];
 
 const NAV = [
   { path: "dashboard", label: "Dashboard", icon: "dashboard", roles: ALL },
-  { path: "tickets", label: "Tickets", icon: "ticket", roles: ALL },
-  { path: "organizations", label: "Organizations", icon: "building", roles: STAFF },
-  { path: "devices", label: "Devices", icon: "device", roles: ALL },
-  { path: "map", label: "Map", icon: "map", roles: STAFF },
-  { path: "remote", label: "Remote desk", icon: "remote", roles: STAFF },
-  { path: "maintenance", label: "Maintenance", icon: "wrench", roles: ["admin", "technician", "customer_admin"] },
-  { path: "monitoring", label: "Monitoring", icon: "pulse", roles: STAFF },
-  { path: "incidents", label: "Incidents", icon: "alert", roles: STAFF },
-  { path: "status", label: "Websites & status", icon: "pulse", roles: ["customer_admin", "customer_user"] },
-  { path: "billing", label: "Billing", icon: "money", roles: ["admin", "customer_admin"] },
-  { path: "reports", label: "Reports", icon: "chart", roles: ["admin", "technician", "customer_admin"] },
-  { path: "organization", label: "Organization", icon: "building", roles: ["customer_admin"] },
-  { path: "team", label: "OSVIA team", icon: "users", roles: ["admin"] },
-  { path: "audit", label: "Audit log", icon: "shield", roles: ["admin", "customer_admin"] },
-  { path: "settings", label: "Settings", icon: "settings", roles: ["admin"] },
+  { path: "devices", label: "Devices & Assets", icon: "device", group: "Operations", roles: ALL },
+  { path: "map", label: "Network Discovery", icon: "map", group: "Operations", roles: STAFF },
+  { path: "monitoring", label: "Monitoring", icon: "pulse", group: "Operations", roles: STAFF },
+  { path: "tickets", label: "Tickets & Incidents", icon: "ticket", group: "Operations", roles: ALL },
+  { path: "incidents", label: "Incidents", icon: "alert", group: "Operations", roles: STAFF },
+  { path: "maintenance", label: "Maintenance", icon: "wrench", group: "Operations", roles: ["admin", "technician", "customer_admin"] },
+  { path: "remote", label: "Remote Support", icon: "remote", group: "Operations", roles: STAFF },
+  { path: "status", label: "Websites & status", icon: "pulse", group: "Operations", roles: ["customer_admin", "customer_user"] },
+  { path: "organizations", label: "Organizations", icon: "building", group: "Business", roles: STAFF },
+  { path: "billing", label: "Services & Plans", icon: "building", group: "Business", href: "#/billing?tab=plans", tab: "plans", roles: ["admin"] },
+  { path: "billing", label: "Billing & Payments", icon: "money", group: "Business", href: "#/billing", tab: "payments", roles: ["admin", "customer_admin"] },
+  { path: "reports", label: "Reports & Analytics", icon: "chart", group: "Business", roles: ["admin", "technician", "customer_admin"] },
+  { path: "organization", label: "Organization", icon: "building", group: "Business", roles: ["customer_admin"] },
+  { path: "team", label: "Admin Console", icon: "users", group: "Administration", roles: ["admin"] },
+  { path: "account", label: "Security & Access", icon: "shield", group: "Administration", roles: STAFF },
+  { path: "settings", label: "System Health", icon: "pulse", group: "Administration", href: "#/settings?tab=system", tab: "system", roles: ["admin"] },
+  { path: "audit", label: "Audit Log", icon: "shield", group: "Administration", roles: ["admin", "customer_admin"] },
+  { path: "settings", label: "Settings", icon: "settings", group: "Administration", href: "#/settings", tab: "general", roles: ["admin"] },
 ];
 
 const ROUTES = [
@@ -76,14 +79,20 @@ function buildShell() {
   const main = h("main", { id: "main", class: "main", tabindex: "-1" });
   const nav = h("nav", { class: "nav", "aria-label": "Main" });
   const bell = h("a", { href: "#/notifications", class: "icon-btn", title: "Notifications", "aria-label": "Notifications" }, icon("bell"), h("span", { class: "count hidden" }));
-  const live = h("span", { class: "live-pill", title: "Connecting to live checks…", "aria-live": "polite" }, h("i", { class: "live-dot" }), "Live");
+  const live = h("span", { class: "live-pill", title: "Connecting to live checks…", "aria-live": "polite" }, h("i", { class: "live-dot" }), "Connecting");
   const themeBtn = h("button", { type: "button", class: "icon-btn", title: "Switch light or dark theme", "aria-label": "Switch theme", onclick: () => {
     applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
     clear(themeBtn, icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon"));
   } }, icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon"));
+  const settingsHref = state.me.role === "admin" ? "#/settings" : "#/account";
+  const settingsLink = h("a", { href: settingsHref, class: "icon-btn", title: state.me.role === "admin" ? "System settings" : "Account settings", "aria-label": state.me.role === "admin" ? "System settings" : "Account settings" }, icon("settings"));
+  const brand = h("a", { href: "#/dashboard", class: "brand" },
+    h("img", { src: "/osvia-logo.jpeg", alt: "OSVIA Technologies", class: "brand-logo" }),
+    h("div", { class: "brand-meta" }, h("small", {}, "Kampala, Uganda"), h("em", {}, "Connecting the Future,", h("br"), "One Network at a Time")));
   const sidebar = h("aside", { class: "sidebar" },
-    h("a", { href: "#/dashboard", class: "brand" }, h("img", { src: "/osvia-logo.jpeg", alt: "OSVIA TECH" }), h("span", {}, "Business Care")),
+    brand,
     nav,
+    STAFF.includes(state.me.role) ? h("a", { href: "#/remote", class: "sidebar-promo" }, h("span", { class: "promo-icon" }, icon("shield")), h("strong", {}, "OSVIA SYSTEMS CARE"), h("small", {}, "Professional IT support for a smarter, more secure business"), h("span", { class: "promo-cta" }, "Remote Support")) : null,
     h("div", { class: "sidebar-foot" },
       h("a", { href: "#/account", class: "me" }, h("span", { class: "avatar" }, initials(state.me.name)), h("span", {}, h("strong", {}, state.me.name), h("small", {}, state.me.roleLabel))),
       button("Sign out", async () => {
@@ -94,13 +103,18 @@ function buildShell() {
         boot();
       }, { kind: "ghost small block", iconName: "logout" })));
   const toggle = h("button", { type: "button", class: "icon-btn menu-btn", "aria-label": "Open menu", onclick: () => document.body.classList.toggle("nav-open") }, icon("menu"));
-  const finder = h("button", { type: "button", class: "finder", title: "Search or jump to a page (Ctrl+K)", onclick: () => openPalette() }, icon("search"), h("span", {}, "Search"), h("kbd", {}, "Ctrl K"));
-  const topbar = h("header", { class: "topbar" }, toggle, h("div", { class: "topbar-title" }, state.org ? state.org.name : "OSVIA TECHNOLOGIES"), finder, live, h("div", { class: "spacer" }), themeBtn, bell, h("a", { href: "#/account", class: "icon-btn", title: "Account", "aria-label": "Account" }, icon("user")));
+  const finder = h("button", { type: "button", class: "finder", title: "Search devices, tickets, users, or anything (Ctrl+K)", onclick: () => openPalette() }, icon("search"), h("span", {}, "Search devices, tickets, users, or anything..."), h("kbd", {}, "Ctrl K"));
+  const account = h("a", { href: "#/account", class: "account-chip", title: "Open account" }, h("span", { class: "avatar" }, initials(state.me.name)), h("span", {}, h("strong", {}, state.me.name), h("small", {}, state.me.roleLabel)));
+  const topbar = h("header", { class: "topbar" }, toggle, finder, live, h("div", { class: "spacer" }), themeBtn, bell, settingsLink, account);
   const scrim = h("div", { class: "scrim", onclick: () => document.body.classList.remove("nav-open") });
   clear(root, h("a", { href: "#main", class: "skip" }, "Skip to content"), h("div", { class: "layout" }, sidebar, scrim, h("div", { class: "content" }, topbar, main)));
+  let lastGroup = null;
   for (const item of NAV.filter((n) => n.roles.includes(state.me.role))) {
+    if (item.group && item.group !== lastGroup) nav.append(h("div", { class: "nav-group-label" }, item.group));
+    if (!item.group) lastGroup = null;
+    else lastGroup = item.group;
     const locked = state.mustEnrollMfa && item.path !== "dashboard";
-    nav.append(h("a", { href: `#/${item.path}`, dataset: { path: item.path }, class: locked ? "locked" : null, title: locked ? "Turn on two-factor authentication to unlock" : null },
+    nav.append(h("a", { href: item.href || `#/${item.path}`, dataset: { path: item.path, tab: item.tab || "" }, class: locked ? "locked" : null, title: locked ? "Turn on two-factor authentication to unlock" : null },
       icon(item.icon), h("span", {}, item.label), locked ? icon("lock", "icon tiny lock-mark") : null));
   }
   shell = { main, nav, bell, live };
@@ -161,8 +175,13 @@ async function route({ silent = false } = {}) {
   if (!shell) buildShell();
   document.body.classList.remove("nav-open");
   const match = matchRoute(path);
+  const query = new URLSearchParams(location.hash.split("?")[1] || "");
   for (const a of shell.nav.querySelectorAll("a")) {
-    const active = path === a.dataset.path || path.startsWith(`${a.dataset.path}/`);
+    let active = path === a.dataset.path || path.startsWith(`${a.dataset.path}/`);
+    if (active && a.dataset.tab === "plans") active = query.get("tab") === "plans";
+    else if (active && a.dataset.tab === "payments") active = (query.get("tab") || "payments") !== "plans";
+    else if (active && a.dataset.tab === "system") active = query.get("tab") === "system";
+    else if (active && a.dataset.tab === "general") active = !query.get("tab") || query.get("tab") === "general";
     a.classList.toggle("active", active);
     if (active) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -202,6 +221,7 @@ function setLiveState(mode, title) {
   if (!shell?.live) return;
   shell.live.className = `live-pill ${mode}`;
   shell.live.title = title;
+  shell.live.lastChild.textContent = mode === "on" ? "System Online" : mode === "off" ? "Reconnecting" : "Connecting";
 }
 
 function livePath() {
@@ -278,7 +298,7 @@ document.addEventListener("osvia:unread", refreshUnread);
 setInterval(refreshUnread, 60000);
 mountPalette({
   pages() {
-    const pages = NAV.filter((item) => item.roles.includes(state.me.role)).map((item) => ({ href: `#/${item.path}`, label: item.label, hint: "Go to page" }));
+    const pages = NAV.filter((item) => item.roles.includes(state.me.role)).map((item) => ({ href: item.href || `#/${item.path}`, label: item.label, hint: "Go to page" }));
     pages.push({ href: "#/account", label: "Account", hint: "Go to page" }, { href: "#/notifications", label: "Notifications", hint: "Go to page" });
     if (state.mustEnrollMfa) return pages.filter((item) => ["#/dashboard", "#/account", "#/notifications"].includes(item.href));
     return pages;

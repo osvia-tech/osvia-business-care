@@ -17,7 +17,7 @@ copy .env.example .env
 npm start
 ```
 
-Or double-click `start.cmd`. Open http://127.0.0.1:3080. The first visit creates the administrator (no default password) and then asks for two-factor authentication.
+Or double-click `start.cmd`. Open http://127.0.0.1:3080. The first visit creates the administrator (no default password). Two-factor authentication is optional per account by default; staff enforcement can be enabled from Settings.
 
 ## Roles
 

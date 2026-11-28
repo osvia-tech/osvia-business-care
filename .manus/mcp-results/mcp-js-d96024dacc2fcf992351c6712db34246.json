@@ -1,0 +1,162 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"code":"STALE_PAGE","method":"browser_navigate","callIndex":1,"nextAction":"observe_again"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_061ce59d-f373-4248-8ac5-9ef1358ac151","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_953622c7-4a92-47a1-aedc-f60dd90d0890"},"kind":"error","schema":"manus.browser/v1"}
+ERROR STALE_PAGE
+{"control":{"documentRevision":"rev_061ce59d-f373-4248-8ac5-9ef1358ac151","error":{"code":"STALE_PAGE","retryable":true},"requiresSnapshot":true,"status":"error","tabId":"tab_953622c7-4a92-47a1-aedc-f60dd90d0890"},"kind":"error","schema":"manus.browser/v1"}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/#/map".
+3944 AXWebArea OSVIA Business Care
+  3945 generic
+    3946 link Skip to content
+    3948 complementary
+      3949 link OSVIA TECHNOLOGIES Kampala, Uganda Connecting the Future, One Network at a Time
+        3950 strong
+          3951 text OSVIA TECHNOLOGIES
+        3953 text Kampala, Uganda
+        3954 emphasis
+          3955 text Connecting the Future,
+          3956 LineBreak  
+          3957 text One Network at a Time
+      3958 navigation Main
+        3959 link Dashboard
+        3962 text OPERATIONS
+        3963 link Devices & Assets
+        3965 link Network Discovery
+        3967 link Monitoring
+        3969 link Tickets & Incidents
+        3971 link Incidents
+        3973 link Maintenance
+        3975 link Remote Support
+        3978 text BUSINESS
+        3979 link Organizations
+        3981 link Services & Plans
+        3983 link Billing & Payments
+        3985 link Reports & Analytics
+        3988 text ADMINISTRATION
+        3989 link Admin Console
+        3991 link Security & Access
+        3993 link System Health
+        3995 link Audit Log
+        3997 link Settings
+      3999 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        4000 strong
+          4001 text OSVIA SYSTEMS CARE
+        4003 text Professional IT support for a smarter, more secure business
+        4004 text Remote Support
+      4005 link OT osvia technologies Super administrator
+        4006 text OT
+        4007 strong
+          4008 text osvia technologies
+        4010 text Super administrator
+      4011 button Sign out
+    4013 banner
+      4014 button Open menu
+      4015 button Search devices, tickets, users, or anything (Ctrl+K)
+      4017 text System Online
+      4018 button Switch theme, Description: Switch light or dark theme
+      4019 link Notifications, Description: Notifications
+        4020 text 99+
+      4021 link System settings, Description: System settings
+      4022 link OT, Description: Open account
+    4024 main
+      4025 sectionheader
+        4026 heading Device map
+        4028 paragraph
+          4029 text Press a device to see it on Google Maps. Positions come from MeshCentral agent GPS first, then the agent's public IP, then a staff pin.
+        4030 button Detect devices
+      4032 complementary
+        4033 list
+          4034 list item OSVIA-HOME-SERVER Online osvia technologies On-site
+            4035 strong
+              4036 text OSVIA-HOME-SERVER
+            4038 text Online
+            4040 text osvia technologies
+            4042 text On-site
+      4043 Iframe Google Map of OSVIA-HOME-SERVER
+      4044 strong
+        4045 text OSVIA-HOME-SERVER
+      4047 text osvia technologies
+      4049 text On-site GPS · 10 Oct 2026, 12:51 · On-site
+      4050 link Open in Google Maps
+      4052 link Device
+      4055 text 2 device(s) have no public position yet. MeshCentral GPS, a public IP, or a staff pin is required — a private office address cannot appear on Google Maps.
+      4056 list
+        4057 list item
+          4058 link linux ser1
+          4060 text Online
+          4062 text osvia technologies
+        4063 list item
+          4064 link pc1
+          4066 text Unknown
+          4068 text osvia technologies
+        4069 AXWebArea
+          4072 generic
+          4074 element Map, Description: Keystroke Action Left arrow Move left. Right arrow Move right. Up arrow Move up. Down arrow Move down. + Zoom in. - Zoom out. Home Jump left by 75%. End Jump right by 75%. Page Up Jump up by 75%. Page Down Jump down by 75%.
+            4076 button Keyboard shortcuts, Description: Keyboard shortcuts
+            4077 region Map, Description: Keystroke Action Left arrow Move left. Right arrow Move right. Up arrow Move up. Down arrow Move down. + Zoom in. - Zoom out. Home Jump left by 75%. End Jump right by 75%. Page Up Jump up by 75%. Page Down Jump down by 75%.
+            4078 generic
+              4079 element
+                4080 generic
+                  4083 generic
+                    4084 generic
+                    4085 generic
+                    4086 generic
+                    4087 generic
+                    4088 generic
+                    4089 generic
+                    4090 generic
+                    4091 generic
+                    4092 generic
+                  4093 generic
+                  4094 generic
+                  4095 generic
+                  4097 generic
+                    4098 generic
+                    4099 generic
+                    4100 generic
+                    4101 generic
+                    4102 generic
+                    4103 generic
+                    4104 generic
+                    4105 generic
+                    4106 generic
+                4107 element
+                  4108 generic
+                    4109 generic
+                    4110 generic
+                    4111 element
+                      4112 generic
+                    4113 generic
+              4114 generic
+              4116 generic
+              4118 group
+                4119 group
+                  4120 button Map camera controls, Description: Map camera controls, Secondary actions: Expand
+              4123 element
+                4124 button Show satellite imagery, Description: Show satellite imagery
+                  4125 generic
+                  4126 element
+                    4127 region Map
+                      4128 element
+                        4129 element
+              4132 image Google
+              4134 generic
+                4135 group
+                  4136 generic
+                  4138 button Keyboard shortcuts
+                    4139 text Keyboard shortcuts
+                4140 group
+                  4141 generic
+                  4143 text Map data ©2026 Google
+                4144 group
+                  4145 generic
+                  4147 link Terms (opens in new tab)
+                    4148 text Terms
+                4149 group
+                  4150 generic
+                  4152 link Report a map error (opens in new tab), Description: Report errors in the road map or imagery to Google
+                    4153 text Report a map error
+        4070 AXWebArea
+        4071 AXWebArea
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-UcgQZS\\OSVIA Business Care.png","mimeType":"image/png"}

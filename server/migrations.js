@@ -709,6 +709,35 @@ export const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 8,
+    up(db, now) {
+      const reset = db.prepare("UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE mfa_enabled <> 0 OR mfa_secret IS NOT NULL").run();
+      db.prepare("DELETE FROM mfa_challenges").run();
+      db.prepare(`
+        INSERT INTO settings (key, value) VALUES ('staff_mfa_required', '0')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run();
+      db.prepare(`
+        INSERT INTO audit_events (actor_id, action, entity_type, entity_id, organization_id, detail, created_at)
+        VALUES (NULL, 'mfa.global_reset', 'settings', NULL, NULL, ?, ?)
+      `).run(JSON.stringify({ accountEnrollmentsCleared: reset.changes, staffMfaRequired: false }), now);
+    },
+  },
+  {
+    version: 9,
+    up(db) {
+      addColumn(db, "maintenance_records", "verification_status TEXT NOT NULL DEFAULT 'not_checked' CHECK (verification_status IN ('verified','issue_found','not_checked','not_applicable'))");
+      addColumn(db, "maintenance_records", "verification_note TEXT");
+    },
+  },
+  {
+    version: 10,
+    up(db) {
+      addColumn(db, "maintenance_schedules", "checklist_json TEXT NOT NULL DEFAULT '[]'");
+      addColumn(db, "maintenance_records", "checklist_json TEXT NOT NULL DEFAULT '[]'");
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

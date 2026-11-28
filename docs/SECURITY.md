@@ -3,7 +3,8 @@
 ## Controls in place
 
 - Passwords hashed with scrypt. No default accounts; the first administrator is created on the setup page (optionally protected by `SETUP_TOKEN`).
-- Two-factor authentication (TOTP) required for administrators and technicians. Staff without it can only reach their account page.
+- MFA is optional per account by default. Accounts that enable TOTP are challenged at sign-in; an administrator can separately require staff enrollment for ordinary staff tools. When enforcement is enabled, the Remote Desk fleet view and session endpoint remain exempt, while remote launches still require customer consent, a healthy MeshCentral connection and a fresh online agent.
+- Database migration 8 clears all existing account MFA enrollments and outstanding MFA challenges, turns off the global staff MFA requirement, and records the reset in the audit log. Users can opt in again from Account. The server creates a pre-migration backup; that archive may still contain prior MFA secrets (encrypted if `BACKUP_KEY` is configured), so permanently purging historical copies requires separate backup cleanup.
 - Session cookies are HttpOnly and SameSite=Lax, and also Secure when `COOKIE_SECURE=true`. Sessions expire after `SESSION_IDLE_MINUTES` of inactivity, and suspending an organization ends its sessions.
 - Every state-changing request needs the per-session CSRF token and a same-origin `Origin`/`Referer`.
 - Rate limits on sign-in, registration, invitation and password endpoints.
@@ -25,3 +26,4 @@
 ## Reporting a problem
 
 Email the OSVIA administrator listed in `CONTACT_EMAIL`. Do not post vulnerability details in public chats.
+ - Database migration 8 clears all existing account MFA enrollments and outstanding MFA challenges, turns off the global staff MFA requirement, and records the reset in the audit log. Users can opt in again from Account. The server creates a pre-migration backup; that archive may still contain prior MFA secrets (encrypted if `BACKUP_KEY` is configured), so permanently purging historical copies requires separate backup cleanup.

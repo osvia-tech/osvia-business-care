@@ -1,6 +1,6 @@
 import {
   api, ASSET_TYPES, badge, button, card, clear, CONDITIONS, copyLinkButton, currentQuery, dataTable, definitionList, dialog, download, empty, enumOptions, errorBox, fmtDate,
-  fmtDateTime, fmtRelative, formDialog, h, isRole, isStaff, label, OPERATIONAL, orgOptions, pageHeader, skeleton, staffOptions, state, toast,
+  fmtDateTime, fmtRelative, formDialog, h, isRole, isStaff, label, OPERATIONAL, orgOptions, pageHeader, skeleton, staffOptions, state, stat, toast,
 } from "./core.js";
 import { historyCard, withReason } from "./history.js";
 
@@ -12,7 +12,7 @@ async function orgUsers(organizationId) {
 }
 
 function reachability(d) {
-  return h("span", { class: "inline-flex" }, badge(d.reachability), h("small", { class: "muted" }, d.source === "meshcentral" ? "agent" : d.lastChecked ? "check" : ""));
+  return h("span", { class: "inline-flex" }, badge(d.reachability), d.statusFreshness === "stale" ? badge("stale", "Stale") : null, h("small", { class: "muted" }, d.source === "meshcentral" ? "agent" : d.lastChecked ? "check" : ""));
 }
 
 export function devicesPage(main, query) {
@@ -53,7 +53,7 @@ export function devicesPage(main, query) {
     rowHref: (d) => `#/devices/${d.id}`,
     emptyText: "No devices yet. Add the computers and equipment OSVIA looks after.",
   });
-  clear(main, pageHeader(isRole("customer_user") ? "My devices" : "Devices and assets", "Status shows the most recent verified check. Devices that were never checked show Unknown.", canAdd ? [button("Add device", () => deviceDialog(null, () => table.refresh()), { kind: "primary", iconName: "plus" })] : []), table.el);
+  clear(main, pageHeader(isRole("customer_user") ? "My devices" : "Devices and assets", "Status is the latest OSVIA network response or MeshCentral agent check-in. Stale and unchecked results are identified separately; no response is not a hardware diagnosis.", canAdd ? [button("Add device", () => deviceDialog(null, () => table.refresh()), { kind: "primary", iconName: "plus" })] : []), table.el);
 }
 
 async function deviceDialog(device, onDone) {
@@ -86,6 +86,7 @@ async function deviceDialog(device, onDone) {
       { name: "address", label: "IP address or host name", max: 253, value: device?.address, help: "Reachable from the OSVIA server. Leave empty if MeshCentral reports status." },
       { name: "checkPort", label: "TCP port to check", type: "number", min: 1, maxValue: 65535, value: device?.checkPort ?? "", help: "Optional. Without a port, ping and port 445 are tried." },
       { name: "meshNodeId", label: "MeshCentral node id", max: 200, value: device?.meshNodeId, help: "Paste node//… from MeshCentral if this PC already has an agent. Leave empty and sync the organization group when MeshCentral is configured." },
+      { type: "note", label: "With an address, OSVIA checks immediately and schedules background checks every 15 seconds (a check may take longer). A no-response result is not a hardware diagnosis. Without an address or synced MeshCentral agent, the asset is registered but not yet monitored." },
     );
   }
   formDialog(device ? `Edit ${device.name}` : "Add device", fields, async (values, close) => {
@@ -98,7 +99,12 @@ async function deviceDialog(device, onDone) {
     }
     const res = device ? await api("PATCH", `/api/devices/${device.id}`, body) : await api("POST", "/api/devices", body);
     close();
-    toast(device ? "Device saved." : "Device added.");
+    if (device) toast("Device saved.");
+    else if (res.device.source === "meshcentral") toast("Device added. Sync MeshCentral to verify the agent's current connection state.");
+    else if (res.device.lastChecked && res.device.reachability === "offline") toast("Device added, but the OSVIA server received no response to its initial check. Check the address, route, or firewall; this is not a hardware diagnosis.", "error");
+    else if (res.device.lastChecked) toast("Device added. The OSVIA server received a response to its initial network check.");
+    else if (res.device.address) toast("Device added and saved, but the initial check did not complete. Use Check now to retry.");
+    else toast("Device added, but it is not monitored yet. Add an address reachable from OSVIA or link an installed MeshCentral agent and sync.");
     onDone?.(res.device);
   }, { wide: true, submitLabel: device ? "Save" : "Add device" });
 }
@@ -119,7 +125,8 @@ export async function deviceDetailPage(main, id) {
   if ((staff || isRole("customer_admin")) && !d.archivedAt) actions.push(button("Edit", () => deviceDialog(d, reload), { kind: "ghost" }));
   if (staff && d.source !== "meshcentral" && d.address) actions.push(button("Check now", async () => {
     const r = await api("POST", `/api/devices/${d.id}/check`);
-    toast(`${r.device.name} is ${label(r.device.reachability).toLowerCase()}.`);
+    if (r.device.reachability === "online") toast(`${r.device.name} received a response to the OSVIA server check.`);
+    else toast(`${r.device.name} did not respond to the OSVIA server check. This does not confirm a hardware fault.`, "error");
     reload();
   }, { kind: "ghost", iconName: "refresh" }));
   if (staff && d.managed) actions.push(button("Remote session", () => remoteDialog(d), { kind: "primary", iconName: "remote", disabled: !d.consentAt, title: d.consentAt ? null : "The customer has not given consent" }));
@@ -167,6 +174,7 @@ export async function deviceDetailPage(main, id) {
       h("aside", { class: "detail-side" },
         card("Status", definitionList([
           ["Reachability", badge(d.reachability)],
+          ["Status freshness", d.statusFreshness === "fresh" ? badge("ok", "Recent check") : d.statusFreshness === "stale" ? badge("stale", "Stale result") : badge("muted", "Not checked")],
           ["Source", d.source === "meshcentral" ? "MeshCentral agent" : d.lastChecked ? "Network check from the OSVIA server" : "Not monitored"],
           ["Last checked", d.lastChecked ? `${fmtDateTime(d.lastChecked)} (${fmtRelative(d.lastChecked)})` : "Never"],
           ["Last seen online", fmtDateTime(d.lastConnection)],
@@ -216,10 +224,10 @@ function availabilityCard(d) {
         uptimeBars(r.daily),
         h("div", { class: "uptime-legend muted small" }, h("span", {}, h("i", { class: "uptime-bar ok" }), "99% or more"), h("span", {}, h("i", { class: "uptime-bar warn" }), "90–99%"), h("span", {}, h("i", { class: "uptime-bar bad" }), "below 90%"), h("span", {}, h("i", { class: "uptime-bar none" }), "no checks")),
         r.changes.length ? h("div", {}, h("h3", { class: "subhead" }, "Status changes"), h("ul", { class: "status-changes" }, r.changes.slice(0, 15).map((c) => h("li", {},
-          badge(c.status, c.status === "online" ? "Came online" : "Went offline"),
+          badge(c.status, c.status === "online" ? (c.previousStatus === "offline" ? "Responded again" : "First response") : (c.previousStatus === "online" ? "Went offline" : "No response on first check")),
           h("span", { class: "grow" }, fmtDateTime(c.at), h("small", { class: "muted" }, ` · ${lasted(c.lastedMinutes)}`)),
           h("small", { class: "muted" }, c.source === "meshcentral" ? "agent" : "check"))))) : h("p", { class: "muted small" }, "No status changes recorded yet."));
-    } catch (error) {
+      } catch (error) {
       clear(body, errorBox(error, () => load(days)));
     }
   };
@@ -230,10 +238,20 @@ function availabilityCard(d) {
 
 const LOCATION_SOURCE = {
   manual: "Pinned by staff",
-  gps: "On-site GPS",
+  gps: "Staff browser GPS",
   ip: "Approximate (public IP)",
-  meshcentral: "MeshCentral agent GPS",
+  meshcentral: "MeshCentral-reported coordinates",
 };
+
+function locationAccuracy(loc) {
+  const accuracy = Number(loc.accuracyM);
+  if (loc.accuracyM != null && Number.isFinite(accuracy) && accuracy > 0) {
+    return loc.source === "gps"
+      ? `Reported browser accuracy radius ${Math.round(accuracy)} m (68% confidence).`
+      : `Reported accuracy radius ${Math.round(accuracy)} m.`;
+  }
+  return loc.source === "ip" ? "Accuracy radius not supplied; area estimate is approximate." : "Accuracy not reported.";
+}
 
 function mapsFrame(loc, title) {
   return h("iframe", { class: "gmap", src: loc.embedUrl, title: title || "Google Map", loading: "lazy", referrerpolicy: "origin", allow: "fullscreen" });
@@ -282,10 +300,10 @@ function hereNow(d, onDone) {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         source: "gps",
-        accuracyM: Math.round(pos.coords.accuracy || 30),
-        label: "On-site",
+        accuracyM: Number.isFinite(pos.coords.accuracy) && pos.coords.accuracy > 0 ? Math.round(pos.coords.accuracy) : null,
+        label: "Staff browser position",
       });
-      toast("Saved your current position.");
+      toast("Saved the current position of this staff browser to the device record.");
       onDone?.();
     } catch (error) {
       toast(error.message, "error");
@@ -299,6 +317,7 @@ function locationCard(d, reload) {
     try {
       const r = await api("GET", `/api/devices/${d.id}/location`);
       const loc = r.location;
+      const locationNote = h("p", { class: "muted small" }, "“I'm here” records this staff browser's location after permission; it does not read the remote computer's GPS. Location is separate from device reachability.");
       const actions = h("div", { class: "row-actions wrap" },
         button("Pin on map", () => pinDialog(d, reload), { kind: "ghost small" }),
         button("Search place", () => placeDialog(d, reload), { kind: "ghost small" }),
@@ -307,16 +326,17 @@ function locationCard(d, reload) {
         loc?.mapsUrl ? h("a", { class: "btn small primary", href: loc.mapsUrl, target: "_blank", rel: "noopener" }, "Open in Google Maps") : null,
         r.pathUrl ? h("a", { class: "btn small ghost", href: r.pathUrl, target: "_blank", rel: "noopener" }, "Movement path") : null);
       if (!loc) {
-        clear(body, h("p", { class: "muted" }, "No map position yet. Detect devices on the Map page to read MeshCentral GPS or a public IP. A typical office PC does not send GPS."), actions);
+        clear(body, locationNote, h("p", { class: "muted" }, "No map position yet. Detect devices on the Map page to read MeshCentral-reported coordinates or a public-IP area. A typical office PC does not send its GPS."), actions);
         return;
       }
       clear(body,
         mapsFrame(loc, `Google Map of ${d.name}`),
-        h("p", { class: "muted small" }, `${LOCATION_SOURCE[loc.source] || loc.source}${loc.label ? ` · ${loc.label}` : ""} · ${fmtDateTime(loc.at)}${loc.source === "ip" ? ". City-level only — not the room the computer sits in." : ""}`),
+        locationNote,
+        h("p", { class: "muted small" }, `${LOCATION_SOURCE[loc.source] || loc.source}${loc.label ? ` · ${loc.label}` : ""} · ${fmtDateTime(loc.at)} · ${locationAccuracy(loc)}${loc.source === "ip" ? " City-level only — not the room the computer sits in." : ""}`),
         actions,
         r.items.length ? h("ul", { class: "mini-list loc-hist" }, r.items.map((e) => h("li", {},
           h("a", { href: e.mapsUrl, target: "_blank", rel: "noopener" }, e.label || `${e.lat}, ${e.lng}`),
-          h("small", { class: "muted" }, `${LOCATION_SOURCE[e.source] || e.source} · ${fmtRelative(e.at)} · ${e.actorName}`)))) : null);
+          h("small", { class: "muted" }, `${LOCATION_SOURCE[e.source] || e.source} · ${locationAccuracy({ source: e.source, accuracyM: e.accuracyM })} · ${fmtRelative(e.at)} · ${e.actorName}`)))) : null);
     } catch (error) {
       clear(body, errorBox(error, load));
     }
@@ -335,7 +355,7 @@ function renderFleet(main, data) {
       mapsFrame(loc, `Google Map of ${item.name}`),
       h("div", { class: "fleet-meta" },
         h("div", {}, h("strong", {}, item.name), h("small", { class: "muted block" }, item.organizationName),
-          h("small", { class: "muted block" }, `${LOCATION_SOURCE[loc.source] || loc.source} · ${fmtDateTime(loc.at)}${loc.label ? ` · ${loc.label}` : ""}`)),
+          h("small", { class: "muted block" }, `${LOCATION_SOURCE[loc.source] || loc.source} · ${fmtDateTime(loc.at)} · ${locationAccuracy(loc)}${loc.label ? ` · ${loc.label}` : ""}`)),
         h("div", { class: "row-actions" },
           h("a", { class: "btn small primary", href: loc.mapsUrl, target: "_blank", rel: "noopener" }, "Open in Google Maps"),
           h("a", { class: "btn small ghost", href: `#/devices/${item.id}` }, "Device"))));
@@ -347,7 +367,7 @@ function renderFleet(main, data) {
       h("small", { class: "muted block" }, item.location.label || `${item.location.lat}, ${item.location.lng}`)));
   }
   const missing = (data.missing || []).length
-    ? h("div", { class: "muted small" }, `${data.missing.length} device(s) have no public position yet. MeshCentral GPS, a public IP, or a staff pin is required — a private office address cannot appear on Google Maps.`)
+    ? h("div", { class: "muted small" }, `${data.missing.length} device(s) have no map position yet. MeshCentral-reported coordinates, public-IP estimates, or a staff pin/browser position are needed; a private office address is not a public map position.`)
     : null;
   const waiting = (data.missing || []).length
     ? h("ul", { class: "mini-list" }, data.missing.slice(0, 12).map((item) => h("li", {},
@@ -355,12 +375,12 @@ function renderFleet(main, data) {
       h("small", { class: "muted" }, item.organizationName))))
     : null;
   clear(main,
-    pageHeader("Device map", "Press a device to see it on Google Maps. Positions come from MeshCentral agent GPS first, then the agent's public IP, then a staff pin.", [
+    pageHeader("Device map", "Positions use MeshCentral-reported coordinates, public-IP area estimates, or staff pins/browser GPS. The source and any reported radius are shown; IP areas are approximate.", [
       button("Detect devices", () => mapPage(main, { force: true }), { kind: "primary", iconName: "refresh" }),
     ]),
     data.items.length
       ? h("div", { class: "fleet" }, h("aside", { class: "fleet-side" }, list), mapHost)
-      : empty("Nothing on the map yet", "Detect devices to read MeshCentral coordinates and public IPs. Typical office PCs have no GPS."),
+      : empty("Nothing on the map yet", "Detect devices to read MeshCentral-reported coordinates and public IP areas. Typical office PCs have no endpoint GPS."),
     missing, waiting);
   if (data.items[0]) show(data.items[0]);
 }
@@ -488,33 +508,35 @@ function linkAgentDialog(item, onDone) {
   }, { submitLabel: "Save node id" });
 }
 
-function deskBanner(data) {
-  if (data.meshConfigured && data.ready) {
-    return h("div", { class: "banner ok" },
-      h("strong", {}, "Ready to connect."),
-      h("p", { class: "small" }, "Press Desktop, Terminal or Files. Sign in to MeshCentral once and tick Remember this device. After that, those buttons open the session directly."));
-  }
-  if (!data.meshConfigured) {
-    return h("div", { class: "banner warn" },
-      h("div", {},
-        h("strong", {}, "MeshCentral is not configured on this server."),
-        h("p", { class: "small" }, "Desktop, terminal and files need MeshCentral. Your devices still appear below. You can diagnose from the OSVIA server, check reachability, and record notes now."),
-        h("ol", { class: "desk-steps" },
-          h("li", {}, "On the server, set ", h("code", {}, "MESHCENTRAL_URL"), ", ", h("code", {}, "MESHCTRL_PATH"), ", ", h("code", {}, "MESHCENTRAL_USER"), " and a login key file, then restart the portal."),
-          h("li", {}, "Open the organization and save the MeshCentral device group id (for example ", h("code", {}, "mesh//…"), ")."),
-          h("li", {}, "Press Sync MeshCentral. Agents appear here. The customer must allow remote support — you already have consent on some devices."),
-          h("li", {}, "Then Desktop, Terminal and Files open in a new tab and are recorded.")),
-        h("div", { class: "row-actions wrap" },
-          h("a", { class: "btn small", href: "#/settings?tab=system" }, "Settings"),
-          h("a", { class: "btn small ghost", href: "#/organizations" }, "Organizations"))));
-  }
-  if (data.needAgent) {
-    return h("div", { class: "banner info" },
-      h("strong", {}, `${data.needAgent} device(s) still need the MeshCentral agent.`),
-      h("p", { class: "small" }, "On that computer open MeshCentral, install the Windows agent for the customer's group, then press Sync MeshCentral here."),
-      data.meshUrl ? h("a", { class: "btn small", href: data.meshUrl, target: "_blank", rel: "noopener" }, "Open MeshCentral") : null);
-  }
-  return null;
+function deskBanner(data, onRefresh) {
+  const healthy = data.meshConfigured && data.meshStatus === "ok";
+  const offline = data.items.filter((item) => item.managed && (item.reachability !== "online" || !item.agentFresh)).length;
+  const steps = [
+    [healthy, "Portal connection", healthy ? "MeshCentral is configured and its latest health check is successful." : data.meshConfigured ? `Connection is ${label(data.meshStatus).toLowerCase()}. Verify the bridge before opening sessions.` : "Configure the MeshCentral connection on the portal host; credentials stay on the server."],
+    [data.orgsNeedingGroup === 0, "Customer groups", data.orgsNeedingGroup ? `${data.orgsNeedingGroup} active organization(s) still need a MeshCentral device-group ID.` : "Every active organization has a device group, or there are no active organizations yet."],
+    [data.needAgent === 0, "Device agents", data.needAgent ? `${data.needAgent} device(s) need an agent link. Install the official group-specific agent in MeshCentral, or link an existing node, then sync.` : "Every listed device is linked to a MeshCentral node."],
+    [data.needConsent === 0, "Customer permission", data.needConsent ? `${data.needConsent} linked device(s) are waiting for the customer administrator to grant consent.` : "No linked device is waiting for customer consent."],
+    [data.total > 0 && data.ready === data.total, "Live connection readiness", `${data.ready} of ${data.total} device(s) are ready now; ${offline} linked device(s) are offline or need a fresh agent sync.`],
+  ];
+  const statusTone = data.meshStatus === "ok" ? "ok" : data.meshStatus === "error" ? "bad" : "warn";
+  return card("Remote access setup", [
+    h("div", { class: `banner ${statusTone}` },
+      h("div", { class: "grow" }, h("strong", {}, `MeshCentral · ${label(data.meshStatus)}`), h("p", { class: "small" }, data.meshDetail || "No connection details are available.")),
+      data.meshCheckedAt ? h("small", { class: "muted" }, `Checked ${fmtRelative(data.meshCheckedAt)}`) : null),
+    h("p", { class: "muted small" }, "Remote sessions open in MeshCentral and are recorded in OSVIA. Device agents are installed or updated from MeshCentral with the customer's authorization and the required local administrator access; this portal does not silently install software on customer devices."),
+    h("ol", { class: "desk-checklist" }, steps.map(([done, title, detail]) => h("li", { class: done ? "done" : "" },
+      h("span", { class: "tick", "aria-hidden": "true" }, done ? "✓" : "!"),
+      h("div", {}, h("strong", {}, title), h("small", { class: "muted block" }, detail))))),
+    h("div", { class: "row-actions wrap" },
+      isRole("admin") ? button("Check MeshCentral", async () => {
+        const result = await api("POST", "/api/integrations/meshcentral/check");
+        toast(`MeshCentral: ${label(result.status)}${result.detail ? ` · ${result.detail}` : ""}`, result.status === "ok" ? "ok" : "error");
+        onRefresh?.();
+      }, { kind: "small", iconName: "pulse" }) : null,
+      data.meshUrl ? h("a", { class: "btn small ghost", href: data.meshUrl, target: "_blank", rel: "noopener" }, "Open MeshCentral") : null,
+      isRole("admin") ? h("a", { class: "btn small ghost", href: "#/settings?tab=system" }, "System health") : h("span", { class: "muted small" }, "Ask an OSVIA administrator to check system health."),
+      h("a", { class: "btn small ghost", href: "#/organizations" }, "Map customer groups")),
+  ]);
 }
 
 export async function remoteDeskPage(main, query = currentQuery()) {
@@ -527,22 +549,43 @@ export async function remoteDeskPage(main, query = currentQuery()) {
     return;
   }
   const filter = query.get("view") || "all";
+  const searchValue = String(query.get("q") || "").trim();
+  const organizationValue = query.get("organizationId") || "";
+  const organizations = [...new Map(data.items.map((item) => [String(item.organizationId), item.organizationName])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const offlineCount = data.items.filter((item) => item.managed && (item.reachability !== "online" || !item.agentFresh)).length;
+  const attentionCount = data.items.filter((item) => !item.ready).length;
   const views = [
     ["all", "All", data.total],
     ["ready", "Ready", data.ready],
+    ["attention", "Needs attention", attentionCount],
     ["agent", "Need agent", data.needAgent],
     ["consent", "Need consent", data.needConsent],
+    ["offline", "Offline / stale", offlineCount],
     ["diagnose", "Can diagnose", data.canDiagnose],
   ];
   const shown = data.items.filter((item) => {
     if (filter === "ready") return item.ready;
+    if (filter === "attention") return !item.ready;
     if (filter === "agent") return !item.managed;
     if (filter === "consent") return item.managed && !item.consent;
+    if (filter === "offline") return item.managed && (item.reachability !== "online" || !item.agentFresh);
     if (filter === "diagnose") return item.canDiagnose;
     return true;
+  }).filter((item) => {
+    if (organizationValue && String(item.organizationId) !== organizationValue) return false;
+    if (!searchValue) return true;
+    return `${item.name} ${item.organizationName} ${item.operatingSystem} ${item.address}`.toLowerCase().includes(searchValue.toLowerCase());
   });
   const diagHost = h("div");
   const reload = () => remoteDeskPage(main, currentQuery());
+  const syncNow = async () => {
+    const result = await api("POST", "/api/integrations/meshcentral/sync");
+    if (result.status === "not_configured") toast("MeshCentral is not configured on this server yet.", "error");
+    else if (result.status === "error") toast(`Sync finished with errors: ${(result.errors || []).slice(0, 1).join(" ")}`, "error");
+    else toast(`MeshCentral sync: ${result.created || 0} new, ${result.updated || 0} updated.`);
+    reload();
+  };
   const rowActions = (item) => h("div", { class: "row-actions wrap" },
     button("Diagnose", async () => {
       const result = await api("POST", `/api/devices/${item.id}/diagnose`);
@@ -557,34 +600,52 @@ export async function remoteDeskPage(main, query = currentQuery()) {
     button("Desktop", () => launchRemote(item, "desktop", "Remote desk — desktop"), { kind: "small primary", iconName: "remote", disabled: !item.ready, title: item.ready ? null : item.nextStep }),
     button("Terminal", () => launchRemote(item, "terminal", "Remote desk — terminal"), { kind: "small", disabled: !item.ready }),
     button("Files", () => launchRemote(item, "files", "Remote desk — files"), { kind: "small", disabled: !item.ready }),
-    button("Link agent", () => linkAgentDialog(item, reload), { kind: "ghost small" }),
+    !item.managed ? button("Link agent", () => linkAgentDialog(item, reload), { kind: "ghost small" }) : null,
     h("a", { class: "btn small ghost", href: `#/devices/${item.id}` }, "Troubleshoot"));
   const table = h("div", { class: "table-card" }, h("table", { class: "table" },
     h("thead", {}, h("tr", {}, ["Device", "Organization", "Status", "Next step", ""].map((t) => h("th", {}, t)))),
     h("tbody", {}, shown.length ? shown.map((item) => h("tr", {},
-      h("td", { "data-label": "Device" }, h("a", { href: `#/devices/${item.id}` }, h("strong", {}, item.name)), h("small", { class: "muted block" }, [item.operatingSystem || "OS unknown", item.address].filter(Boolean).join(" · "))),
+      h("td", { "data-label": "Device" }, h("a", { href: `#/devices/${item.id}` }, h("strong", {}, item.name)), h("small", { class: "muted block" }, [item.operatingSystem || "OS unknown", item.address].filter(Boolean).join(" · ")), item.lastChecked ? h("small", { class: "muted block" }, `Agent checked ${fmtRelative(item.lastChecked)}`) : null),
       h("td", { "data-label": "Organization" }, item.organizationName),
-      h("td", { "data-label": "Status" }, badge(item.reachability), item.consent ? badge("ok", "Consent") : badge("muted", "No consent"), item.managed ? badge("info", "Agent") : badge("muted", "No agent")),
+      h("td", { "data-label": "Status" }, badge(item.reachability), item.consent ? badge("ok", "Consent") : badge("muted", "No consent"), item.managed ? badge(item.agentFresh ? "info" : "warn", item.agentFresh ? "Agent linked" : "Status stale") : badge("muted", "No agent")),
       h("td", { "data-label": "Next step" }, item.ready ? badge("ok", "Ready") : badge("warn", item.blocked || "Not ready"), h("small", { class: "muted block" }, item.nextStep)),
       h("td", { "data-label": "" }, rowActions(item)))) : h("tr", {}, h("td", { colspan: "5" }, empty("No devices in this view", "Add a device under Devices, or choose All."))))));
   const stats = h("div", { class: "desk-stats" },
-    [["Devices", data.total], ["Ready for MeshCentral", data.ready], ["Need agent", data.needAgent], ["Need consent", data.needConsent], ["Can diagnose", data.canDiagnose]].map(([title, value]) => h("div", { class: "stat" }, h("span", { class: "stat-label" }, title), h("span", { class: "stat-value" }, value))));
-  const tabs = h("nav", { class: "tabs" }, views.map(([key, title, count]) => h("a", { href: `#/remote?view=${key}`, class: filter === key ? "active" : "" }, `${title} (${count})`)));
+    [["Devices", data.total], ["Ready now", data.ready], ["Needs attention", attentionCount], ["Need agent", data.needAgent], ["Need consent", data.needConsent], ["Offline / stale", offlineCount]].map(([title, value]) => h("div", { class: "stat" }, h("span", { class: "stat-label" }, title), h("span", { class: "stat-value" }, value))));
+  const search = h("input", { type: "search", value: searchValue, placeholder: "Device, organization, OS or address", "aria-label": "Search remote devices" });
+  const organization = h("select", { "aria-label": "Filter by organization" }, h("option", { value: "" }, "All organizations"), organizations.map(([id, name]) => h("option", { value: id }, name)));
+  organization.value = organizationValue;
+  const applyFilters = () => {
+    const params = new URLSearchParams();
+    if (filter !== "all") params.set("view", filter);
+    if (search.value.trim()) params.set("q", search.value.trim());
+    if (organization.value) params.set("organizationId", organization.value);
+    const queryString = params.toString();
+    location.hash = `#/remote${queryString ? `?${queryString}` : ""}`;
+  };
+  search.addEventListener("keydown", (event) => { if (event.key === "Enter") applyFilters(); });
+  const filterBar = h("div", { class: "filters desk-filters" },
+    h("label", {}, "Search fleet", search),
+    h("label", {}, "Customer", organization),
+    button("Apply filters", applyFilters, { kind: "ghost" }));
+  const tabLinks = h("nav", { class: "tabs" }, views.map(([key, title, count]) => {
+    const params = new URLSearchParams();
+    if (key !== "all") params.set("view", key);
+    if (searchValue) params.set("q", searchValue);
+    if (organizationValue) params.set("organizationId", organizationValue);
+    const queryString = params.toString();
+    return h("a", { href: `#/remote${queryString ? `?${queryString}` : ""}`, class: filter === key ? "active" : "" }, `${title} (${count})`);
+  }));
   clear(main,
-    pageHeader("Remote desk", data.ready ? `${data.ready} device(s) can open MeshCentral now. The others can still be diagnosed from this server.` : "Devices are listed even before MeshCentral is configured. Diagnose and check work now. Desktop waits for a real agent.", [
+    pageHeader("Remote desk", data.ready ? `${data.ready} device(s) are verified online and ready for a remote session.` : "Track server health, customer consent, agent installation and live device readiness from one place.", [
       data.meshUrl ? h("a", { class: "btn ghost", href: data.meshUrl, target: "_blank", rel: "noopener" }, "Open MeshCentral") : null,
-      button("Sync MeshCentral", async () => {
-        const r = await api("POST", "/api/integrations/meshcentral/sync");
-        if (r.status === "not_configured") toast("MeshCentral is not configured on this server yet.", "error");
-        else if (r.status === "error") toast(`Sync finished with errors: ${(r.errors || []).slice(0, 1).join(" ")}`, "error");
-        else toast(`MeshCentral sync: ${r.created || 0} new, ${r.updated || 0} updated.`);
-        reload();
-      }, { kind: "ghost", iconName: "refresh" }),
+      button("Sync MeshCentral", syncNow, { kind: "ghost", iconName: "refresh" }),
       button("Refresh", reload, { kind: "ghost", iconName: "refresh" }),
     ]),
-    deskBanner(data),
+    deskBanner(data, reload),
     stats,
-    tabs,
+    filterBar,
+    tabLinks,
     diagHost,
     table);
 }
@@ -614,7 +675,37 @@ async function remoteDialog(d) {
   }, { submitLabel: "Start session" });
 }
 
-export function maintenancePage(main, query) {
+function maintenanceToday(timeZone = state.org?.timezone || "Africa/Kampala") {
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date()).filter((part) => part.type !== "literal").map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function verificationBadge(status) {
+  if (status === "verified") return badge("ok", "Verified");
+  if (status === "issue_found") return badge("breached", "Issue found");
+  if (status === "not_applicable") return badge("muted", "Not applicable");
+  return badge("pending", "Not checked");
+}
+
+function checklistResults(items = []) {
+  if (!items.length) return null;
+  const tones = { passed: ["ok", "Passed"], issue_found: ["breached", "Issue found"], not_applicable: ["muted", "N/A"], not_checked: ["pending", "Not checked"] };
+  return h("ul", { class: "checklist small" }, items.map((item) => {
+    const [tone, text] = tones[item.result] || tones.not_checked;
+    return h("li", {}, badge(tone, text), h("span", {}, item.label), item.note ? h("small", { class: "muted block" }, item.note) : null);
+  }));
+}
+
+export async function maintenancePage(main, query) {
   const staff = isStaff();
   const tab = query.get("tab") || "schedules";
   const tabs = h("nav", { class: "tabs" },
@@ -626,13 +717,15 @@ export function maintenancePage(main, query) {
     actions.push(button("Plan maintenance", () => scheduleDialog(null, () => table.refresh()), { kind: "primary", iconName: "calendar" }));
   }
   let table;
+  const summaryHost = h("div", { class: "stats", "aria-label": "Maintenance summary" }, skeleton(3));
   if (tab === "records") {
     table = dataTable({
       columns: [
         { label: "Date", render: (m) => fmtDate(m.performedAt) },
         staff ? { label: "Organization", key: "organizationName" } : null,
         { label: "Device", render: (m) => m.deviceName || "General" },
-        { label: "Work performed", render: (m) => h("span", { class: "pre" }, m.summary) },
+        { label: "Work performed", render: (m) => h("div", {}, h("span", { class: "pre" }, m.summary), checklistResults(m.checklistItems)) },
+        { label: "Post-work check", render: (m) => h("div", {}, verificationBadge(m.verificationStatus), m.verificationNote ? h("small", { class: "muted block" }, m.verificationNote) : null) },
         { label: "Technician", key: "technician" },
         staff ? { label: "Time", render: (m) => (m.minutesSpent ? `${m.minutesSpent} min` : "—") } : null,
       ].filter(Boolean),
@@ -643,30 +736,60 @@ export function maintenancePage(main, query) {
   } else {
     table = dataTable({
       columns: [
-        { label: "Task", sort: "title", render: (s) => h("div", {}, h("strong", {}, s.title), s.notes ? h("small", { class: "muted block" }, s.notes) : null) },
+        { label: "Task", sort: "title", render: (s) => h("div", {}, h("strong", {}, s.title), s.notes ? h("small", { class: "muted block" }, s.notes) : null, s.checklistItems?.length ? h("small", { class: "muted block" }, `${s.checklistItems.length} checklist item(s)`) : null, h("small", { class: "muted block" }, s.lastCompletedAt ? `Last completed ${fmtDateTime(s.lastCompletedAt)}` : "No completion logged yet")) },
         staff ? { label: "Organization", key: "organizationName" } : null,
         { label: "Device", render: (s) => s.deviceName || "—" },
-        { label: "Due", sort: "due", render: (s) => (s.overdue ? badge("breached", `Overdue · ${fmtDate(s.nextDue)}`) : fmtDate(s.nextDue)) },
+        { label: "Due", sort: "due", render: (s) => s.overdue
+          ? h("div", {}, badge("breached", `${s.daysOverdue} day${s.daysOverdue === 1 ? "" : "s"} overdue`), h("small", { class: "muted block" }, fmtDate(s.nextDue)))
+          : s.dueSoon
+            ? h("div", {}, badge("pending", s.daysUntilDue === 0 ? "Due today" : `Due in ${s.daysUntilDue} day${s.daysUntilDue === 1 ? "" : "s"}`), h("small", { class: "muted block" }, fmtDate(s.nextDue)))
+            : fmtDate(s.nextDue) },
         { label: "Repeats", render: (s) => (s.intervalDays ? `Every ${s.intervalDays} days` : "Once") },
         { label: "Technician", render: (s) => s.assigneeName || "—" },
         staff ? { label: "", render: (s) => h("div", { class: "row-actions" },
           button("Complete", () => completeDialog(s, () => table.refresh()), { kind: "small primary" }),
           button("Edit", () => scheduleDialog(s, () => table.refresh()), { kind: "small ghost" })) } : null,
       ].filter(Boolean),
-      filters: staff ? [{ name: "overdue", label: "Due", value: query.get("overdue") || "", options: [["", "All planned"], ["1", "Overdue only"]] }, { name: "assigned", label: "Technician", value: "", options: [["", "Anyone"], ["me", "Assigned to me"]] }] : [],
+      filters: staff ? [{ name: "due", label: "Due", value: query.get("due") || (query.get("overdue") === "1" ? "overdue" : ""), options: [["", "All planned"], ["overdue", "Overdue only"], ["soon", "Due in next 7 days"]] }, { name: "assigned", label: "Technician", value: "", options: [["", "Anyone"], ["me", "Assigned to me"]] }] : [],
       defaultSort: { key: "due", dir: "asc" },
       searchPlaceholder: null,
       load: (q) => api("GET", `/api/maintenance/schedules?${q}`),
       emptyText: "No maintenance is planned.",
     });
   }
-  clear(main, pageHeader("Preventive maintenance", "Planned care for computers and equipment, and a record of the work done.", actions), tabs, table.el);
+  clear(main,
+    pageHeader("Preventive maintenance", "Plan care, see what needs attention, and record the post-work check separately. Due status is a schedule date, not live device-health telemetry.", actions),
+    tabs,
+    tab === "records" ? null : summaryHost,
+    table.el);
+  if (tab !== "records") {
+    try {
+      const summary = await api("GET", "/api/maintenance/summary");
+      if (summaryHost.isConnected) clear(summaryHost,
+        stat("Active plans", summary.activeSchedules, { hint: "One-off and recurring tasks", href: "#/maintenance" }),
+        stat("Overdue", summary.overdue, { tone: summary.overdue ? "bad" : "", hint: "Past their due date", href: "#/maintenance?due=overdue" }),
+        stat("Due in 7 days", summary.dueSoon, { tone: summary.dueSoon ? "warn" : "", hint: `Schedule dates · as of ${fmtDate(summary.asOf)}`, href: "#/maintenance?due=soon" }),
+        stat("Work logged · 30 days", summary.completedLast30Days, { hint: "Recorded maintenance entries", href: "#/maintenance?tab=records" }));
+    } catch (error) {
+      if (summaryHost.isConnected) clear(summaryHost, errorBox(error, () => maintenancePage(main, query)));
+    }
+  }
 }
 
 async function deviceOptions(organizationId) {
   if (!organizationId) return [];
   const data = await api("GET", `/api/devices?limit=100&sort=name&dir=asc${isStaff() ? `&organizationId=${organizationId}` : ""}`);
   return data.items.map((d) => [String(d.id), d.name]);
+}
+
+async function maintenanceTimeZone(organizationId) {
+  if (!isStaff() && state.org?.timezone) return state.org.timezone;
+  try {
+    const data = await api("GET", `/api/organizations/${organizationId}`);
+    return data.organization?.timezone || "Africa/Kampala";
+  } catch {
+    return state.org?.timezone || "Africa/Kampala";
+  }
 }
 
 async function pickOrg(title, next) {
@@ -685,10 +808,12 @@ async function scheduleDialog(schedule, onDone) {
       { name: "intervalDays", label: "Repeat every (days)", type: "number", min: 1, maxValue: 3650, value: schedule?.intervalDays ?? "", help: "Leave empty for a one-off task." },
       { name: "deviceId", label: "Device", type: "select", options: [["", "Whole organization"], ...devices], value: schedule?.deviceId ? String(schedule.deviceId) : "" },
       { name: "assignedTo", label: "Technician", type: "select", options: [["", "Unassigned"], ...staffList], value: schedule?.assignedTo ? String(schedule.assignedTo) : "" },
+      { name: "checklist", label: "Checklist template", type: "textarea", rows: 4, max: 4000, value: schedule?.checklistItems?.join("\n") || "", full: true, help: "One check per line (up to 20). Each completion saves its own outcomes, so later template edits do not rewrite history." },
       { name: "notes", label: "Notes", type: "textarea", rows: 2, max: 2000, value: schedule?.notes, full: true },
       schedule ? { name: "active", label: "Active", type: "checkbox", value: schedule.active } : null,
     ].filter(Boolean), async (values, close) => {
-      const body = { ...values, intervalDays: values.intervalDays || null, deviceId: values.deviceId ? Number(values.deviceId) : null, assignedTo: values.assignedTo ? Number(values.assignedTo) : null };
+      const body = { ...values, intervalDays: values.intervalDays || null, deviceId: values.deviceId ? Number(values.deviceId) : null, assignedTo: values.assignedTo ? Number(values.assignedTo) : null, checklistItems: values.checklist.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) };
+      delete body.checklist;
       if (schedule) await api("PATCH", `/api/maintenance/schedules/${schedule.id}`, body);
       else await api("POST", "/api/maintenance/schedules", { ...body, organizationId });
       close();
@@ -701,14 +826,35 @@ async function scheduleDialog(schedule, onDone) {
 }
 
 function completeDialog(schedule, onDone) {
+  const checklistFields = (schedule.checklistItems || []).flatMap((item, index) => [
+    { name: `check_result_${index}`, label: item, type: "select", options: [["not_checked", "Not checked"], ["passed", "Passed"], ["issue_found", "Issue found"], ["not_applicable", "Not applicable"]], value: "not_checked" },
+    { name: `check_note_${index}`, label: `Evidence / note · ${item}`, type: "textarea", rows: 2, max: 500, help: "Required if this item is marked Issue found." },
+  ]);
   formDialog(`Complete: ${schedule.title}`, [
+    ...(schedule.checklistItems?.length ? [{ type: "note", label: "Record an outcome for each planned check. Issue-found items require an observation; all outcomes are saved with this work record." }] : []),
     { name: "summary", label: "Work performed", type: "textarea", required: true, max: 4000, full: true, help: "The customer's administrators see this." },
-    { name: "performedAt", label: "Date performed", type: "date", value: new Date().toISOString().slice(0, 10) },
+    ...checklistFields,
+    { name: "verificationStatus", label: "Post-work check", type: "select", options: [["not_checked", "Not checked"], ["verified", "Passed"], ["issue_found", "Issue found"], ["not_applicable", "Not applicable"]], value: "not_checked", help: "Mark Passed only when the relevant check was actually performed." },
+    { name: "verificationNote", label: "Check evidence or issue", type: "textarea", rows: 2, max: 2000, full: true, help: "Required for Issue found. Record the observed result or remaining risk; never include passwords." },
+    { name: "performedAt", label: "Date performed", type: "date", value: maintenanceToday(schedule.organizationTimezone) },
     { name: "minutesSpent", label: "Time spent (minutes)", type: "number", min: 1, maxValue: 1440 },
   ], async (values, close) => {
-    await api("POST", `/api/maintenance/schedules/${schedule.id}/complete`, { ...values, minutesSpent: values.minutesSpent || undefined });
+    const checklistItems = (schedule.checklistItems || []).map((label, index) => ({ label, result: values[`check_result_${index}`], note: values[`check_note_${index}`] || "" }));
+    const body = { ...values, checklistItems, minutesSpent: values.minutesSpent || undefined };
+    for (let index = 0; index < checklistItems.length; index += 1) {
+      delete body[`check_result_${index}`];
+      delete body[`check_note_${index}`];
+    }
+    await api("POST", `/api/maintenance/schedules/${schedule.id}/complete`, body);
     close();
-    toast(schedule.intervalDays ? "Completed. The next date was scheduled." : "Completed.");
+    const checkMessage = values.verificationStatus === "issue_found"
+      ? "A post-work issue was recorded; review it and plan any follow-up."
+      : values.verificationStatus === "not_checked"
+        ? "No post-work check was recorded."
+        : values.verificationStatus === "verified"
+          ? "The post-work check passed."
+          : "The post-work check was marked not applicable.";
+    toast(`${schedule.intervalDays ? "Work recorded; the next date was scheduled." : "Work recorded."} ${checkMessage}`);
     onDone?.();
   }, { submitLabel: "Mark complete" });
 }
@@ -716,10 +862,13 @@ function completeDialog(schedule, onDone) {
 function recordDialog(onDone) {
   pickOrg("Record work for", async (organizationId) => {
     const devices = await deviceOptions(organizationId);
+    const timeZone = await maintenanceTimeZone(organizationId);
     formDialog("Record maintenance work", [
       { name: "deviceId", label: "Device", type: "select", options: [["", "General"], ...devices] },
       { name: "summary", label: "Work performed", type: "textarea", required: true, max: 4000, full: true },
-      { name: "performedAt", label: "Date performed", type: "date", required: true, value: new Date().toISOString().slice(0, 10) },
+      { name: "verificationStatus", label: "Post-work check", type: "select", options: [["not_checked", "Not checked"], ["verified", "Passed"], ["issue_found", "Issue found"], ["not_applicable", "Not applicable"]], value: "not_checked", help: "Mark Passed only when the relevant check was actually performed." },
+      { name: "verificationNote", label: "Check evidence or issue", type: "textarea", rows: 2, max: 2000, full: true, help: "Required for Issue found. Record the observed result or remaining risk; never include passwords." },
+      { name: "performedAt", label: "Date performed", type: "date", required: true, value: maintenanceToday(timeZone) },
       { name: "minutesSpent", label: "Time spent (minutes)", type: "number", min: 1, maxValue: 1440 },
     ], async (values, close) => {
       await api("POST", "/api/maintenance/records", { ...values, organizationId, deviceId: values.deviceId ? Number(values.deviceId) : null, minutesSpent: values.minutesSpent || undefined });
@@ -731,7 +880,7 @@ function recordDialog(onDone) {
 }
 
 async function reportDialog() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = maintenanceToday();
   const fields = [];
   if (isStaff()) fields.push({ name: "organizationId", label: "Organization", type: "select", required: true, options: await orgOptions() });
   fields.push({ name: "from", label: "From", type: "date", required: true, value: `${today.slice(0, 7)}-01` }, { name: "to", label: "To", type: "date", required: true, value: today });

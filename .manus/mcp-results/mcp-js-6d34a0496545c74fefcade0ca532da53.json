@@ -1,0 +1,198 @@
+In-app Browser JS state was preserved. Completed actions were not rolled back; refresh stale UI handles and continue only the remaining work.
+{"location":"at <anonymous> (in-app-browser.js:2:107)"}
+Accessibility element 568 is stale or missing
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/#/remote".
+559 AXWebArea OSVIA Business Care
+  560 generic
+    561 link Skip to content
+    563 complementary
+      564 link OSVIA TECH BUSINESS CARE
+        565 image OSVIA TECH
+        566 text BUSINESS CARE
+      567 navigation Main
+        568 link Dashboard
+        570 link Tickets
+        572 link Organizations
+        574 link Devices
+        576 link Map
+        578 link Remote desk
+        580 link Maintenance
+        582 link Monitoring
+        584 link Incidents
+        586 link Billing
+        588 link Reports
+        590 link OSVIA team
+        592 link Audit log
+        594 link Settings
+      596 link OT osvia technologies Super administrator
+        597 text OT
+        598 strong
+          599 text osvia technologies
+        601 text Super administrator
+      602 button Sign out
+    604 banner
+      605 button Open menu
+      607 text OSVIA TECHNOLOGIES
+      608 button Search or jump to a page (Ctrl+K)
+      610 text LIVE
+      611 button Switch theme, Description: Switch light or dark theme
+      612 link Notifications, Description: Notifications
+        613 text 99+
+      614 link Account, Description: Account
+    615 main
+      616 sectionheader
+        617 heading Remote desk
+        619 paragraph
+          620 text 1 device(s) are verified online and ready for a remote session.
+        621 link Open MeshCentral
+        623 button Sync MeshCentral
+        625 button Refresh
+      627 generic
+        628 sectionheader
+          629 heading Remote access setup
+        631 strong
+          632 text MeshCentral · Healthy
+        633 paragraph
+          634 text Synchronized 2 organization group(s): 0 new, 1 updated, 0 placed on the map.
+        636 text Checked 1 minute ago
+        637 paragraph
+          638 text Remote sessions open in MeshCentral and are recorded in OSVIA. Device agents are installed or updated from MeshCentral with the customer's authorization and the required local administrator access; this portal does not silently install software on customer devices.
+        639 list
+          640 list item
+            641 strong
+              642 text Portal connection
+            644 text MeshCentral is configured and its latest health check is successful.
+          645 list item
+            646 strong
+              647 text Customer groups
+            649 text Every active organization has a device group, or there are no active organizations yet.
+          650 list item
+            651 strong
+              652 text Device agents
+            654 text 2 device(s) need an agent link. Install the official group-specific agent in MeshCentral, or link an existing node, then sync.
+          655 list item
+            656 strong
+              657 text Customer permission
+            659 text No linked device is waiting for customer consent.
+          660 list item
+            661 strong
+              662 text Live connection readiness
+            664 text 1 of 3 device(s) are ready now; 0 linked device(s) are offline or need a fresh agent sync.
+        665 button Check MeshCentral
+        667 link Open MeshCentral
+        669 link System health
+        671 link Map customer groups
+      673 text Devices
+      674 text 3
+      675 text Ready now
+      676 text 1
+      677 text Needs attention
+      678 text 2
+      679 text Need agent
+      680 text 2
+      681 text Need consent
+      682 text 0
+      683 text Offline / stale
+      684 text 0
+      685 LabelText Search fleet
+        687 search text field Search remote devices
+      688 LabelText
+        689 text Customer
+        690 combo box Filter by organization, Value: All organizations, Secondary actions: Expand
+          691 option All organizations, selected
+          692 option osvia technologies
+      693 button Apply filters
+      695 navigation
+        696 link All (3)
+        698 link Ready (1)
+        700 link Needs attention (2)
+        702 link Need agent (2)
+        704 link Need consent (0)
+        706 link Offline / stale (0)
+        708 link Can diagnose (2)
+      710 table
+        711 row
+          712 cell DEVICE OSVIA-HOME-SERVER Microsoft Windows 11 Pro Education - 25H2/26200 · 192.168.1.4 Agent checked 1 minute ago
+            713 generic
+            714 link OSVIA-HOME-SERVER
+              715 strong
+                716 text OSVIA-HOME-SERVER
+            718 text Microsoft Windows 11 Pro Education - 25H2/26200 · 192.168.1.4
+            720 text Agent checked 1 minute ago
+          721 cell ORGANIZATION osvia technologies
+            722 generic
+            723 text osvia technologies
+          724 cell STATUS Online Consent Agent linked
+            725 generic
+            726 text Online
+            727 text Consent
+            728 text Agent linked
+          729 cell NEXT STEP Ready Ready. Open desktop, terminal or files. The session is recorded.
+            730 generic
+            731 text Ready
+            733 text Ready. Open desktop, terminal or files. The session is recorded.
+          734 cell Diagnose Desktop Terminal Files Troubleshoot
+            735 button Diagnose
+            737 button Desktop
+            739 button Terminal
+            741 button Files
+            743 link Troubleshoot
+        745 row
+          746 cell DEVICE linux ser1 Linux 7.1.5+kali-amd64 · 192.168.1.3 Agent checked this minute
+            747 generic
+            748 link linux ser1
+              749 strong
+                750 text linux ser1
+            752 text Linux 7.1.5+kali-amd64 · 192.168.1.3
+            754 text Agent checked this minute
+          755 cell ORGANIZATION osvia technologies
+            756 generic
+            757 text osvia technologies
+          758 cell STATUS Online No consent No agent
+            759 generic
+            760 text Online
+            761 text No consent
+            762 text No agent
+          763 cell NEXT STEP No MeshCentral agent Install the MeshCentral agent on this computer, then press Sync MeshCentral.
+            764 generic
+            765 text No MeshCentral agent
+            767 text Install the MeshCentral agent on this computer, then press Sync MeshCentral.
+          768 cell Diagnose Check now Desktop Terminal Files Link agent Troubleshoot
+            769 button Diagnose
+            771 button Check now
+            773 button Desktop, Description: Install the MeshCentral agent on this computer, then press Sync MeshCentral., disabled
+            775 button Terminal, disabled
+            777 button Files, disabled
+            779 button Link agent
+            781 link Troubleshoot
+        783 row
+          784 cell DEVICE pc1 win11
+            785 generic
+            786 link pc1
+              787 strong
+                788 text pc1
+            790 text win11
+          791 cell ORGANIZATION osvia technologies
+            792 generic
+            793 text osvia technologies
+          794 cell STATUS Unknown Consent No agent
+            795 generic
+            796 text Unknown
+            797 text Consent
+            798 text No agent
+          799 cell NEXT STEP No MeshCentral agent Install the MeshCentral agent on this computer, then press Sync MeshCentral.
+            800 generic
+            801 text No MeshCentral agent
+            803 text Install the MeshCentral agent on this computer, then press Sync MeshCentral.
+          804 cell Diagnose Desktop Terminal Files Link agent Troubleshoot
+            805 button Diagnose, disabled
+            807 button Desktop, Description: Install the MeshCentral agent on this computer, then press Sync MeshCentral., disabled
+            809 button Terminal, disabled
+            811 button Files, disabled
+            813 button Link agent
+            815 link Troubleshoot
+  817 status
+          818 generic
+          819 MenuListPopup
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-x3PicX\\OSVIA Business Care.png","mimeType":"image/png"}

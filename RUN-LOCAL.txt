@@ -1,0 +1,18 @@
+Run OSVIA Business Care locally (Windows PowerShell)
+
+1. Open PowerShell and go to the project folder:
+   Set-Location "C:\Users\JOSCOM\Desktop\osvia-business-care"
+
+2. Start the portal:
+   npm start
+   Keep this terminal open while using the app.
+
+3. In a browser, open:
+   http://127.0.0.1:3080
+
+4. Optional health check (in a second PowerShell window):
+   Invoke-WebRequest -Uri "http://127.0.0.1:3080/api/health" -UseBasicParsing
+
+5. To stop the portal, focus the terminal running npm start and press Ctrl+C.
+
+Note: npm run dev is not available in this project; use npm start.

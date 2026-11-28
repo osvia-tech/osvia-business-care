@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { after, before, describe, test } from "node:test";
-import { osFamily, packTroubleshoot, remoteCommands } from "../server/troubleshoot.js";
+import { normalizeCheckHost, osFamily, packTroubleshoot, readinessReport, remoteCommands } from "../server/troubleshoot.js";
 import { bootstrap, startServer } from "./helpers.js";
 
 describe("remote troubleshooting helpers", () => {
@@ -10,6 +10,39 @@ describe("remote troubleshooting helpers", () => {
     assert.equal(osFamily("Ubuntu 24.04"), "linux");
     assert.ok(remoteCommands("windows").some((item) => item.command.includes("ipconfig")));
     assert.ok(remoteCommands("linux").some((item) => item.command.includes("journalctl")));
+  });
+
+  test("readiness stops a dead name and watches a certificate that is about to expire", () => {
+    const stopped = readinessReport({ dns: { ok: false, error: "no" }, ping: { ok: false }, ports: [] });
+    assert.equal(stopped.state, "stop");
+    const expired = readinessReport({
+      dns: { ok: true, address: "1.1.1.1" }, ping: { ok: true },
+      ports: [{ port: 443, name: "HTTPS", open: true }],
+      tls: { ok: false, days: -2, authorized: false },
+    });
+    assert.equal(expired.state, "stop");
+    const watch = readinessReport({
+      dns: { ok: true, address: "1.1.1.1", v4: ["1.1.1.1"] }, ping: { ok: true },
+      ports: [{ port: 443, name: "HTTPS", open: true }],
+      tls: { ok: true, days: 3, authorized: true, issuer: "Example" },
+      web: { ok: true, status: 200, ms: 40 },
+    });
+    assert.equal(watch.state, "watch");
+    assert.match(watch.headline, /3 days/);
+    const ready = readinessReport({
+      dns: { ok: true, address: "1.1.1.1" }, ping: { ok: true },
+      ports: [{ port: 443, name: "HTTPS", open: true }],
+      tls: { ok: true, days: 40, authorized: true },
+      web: { ok: true, status: 200, ms: 20 },
+    });
+    assert.equal(ready.state, "go");
+    assert.ok(ready.steps.some((step) => step.name === "Certificate" && step.ok));
+  });
+
+  test("a website address is reduced to its host name", () => {
+    assert.equal(normalizeCheckHost("https://OSVIAtech.com/status"), "osviatech.com");
+    assert.equal(normalizeCheckHost("printer.local:9100"), "printer.local");
+    assert.throws(() => normalizeCheckHost("169.254.1.1"), /cannot be checked/);
   });
 
   test("remote is blocked until MeshCentral, consent and an active organization are all present", () => {
@@ -87,6 +120,23 @@ describe("staff remote desk", () => {
     assert.equal(typeof desk.data.meshConfigured, "boolean");
     assert.ok(desk.data.total >= 1);
     assert.ok(desk.data.items.some((row) => row.id === deviceId));
+  });
+
+  test("the dashboard check reaches this server and stays inside the organization", async () => {
+    const stranger = await fetch(`${server.base}/api/tools/check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: "127.0.0.1" }) });
+    assert.equal(stranger.status, 401);
+    const other = await ctx.custB.post("/api/tools/check", { host: "https://127.0.0.1/admin" });
+    assert.equal(other.status, 403);
+    const own = await ctx.custA.post("/api/tools/check", { host: "127.0.0.1" });
+    assert.equal(own.status, 200);
+    assert.equal(own.data.host, "127.0.0.1");
+    assert.equal(own.data.ping.ok, true);
+    assert.ok(["go", "watch", "stop"].includes(own.data.readiness.state));
+    assert.ok(own.data.readiness.steps.some((step) => step.name === "Name"));
+    assert.ok(own.data.devices.some((item) => item.id === deviceId));
+    const staff = await ctx.admin.post("/api/tools/check", { host: "printer.local:9100" });
+    assert.equal(staff.status, 200);
+    assert.equal(staff.data.host, "printer.local");
   });
 
   test("Remote desk lists devices that have no MeshCentral agent yet", async () => {

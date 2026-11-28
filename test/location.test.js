@@ -34,6 +34,7 @@ describe("coordinates", () => {
   test("MeshCentral GPS is read from the fields MeshCentral actually sends", () => {
     assert.deepEqual(nodeCoordinates({ lat: 0.3476, long: 32.5825 }).source, "meshcentral");
     assert.equal(nodeCoordinates({ gps: { latitude: 0.3136, longitude: 32.5811, accuracy: 18 } }).accuracyM, 18);
+    assert.equal(nodeCoordinates({ lat: 0.3476, long: 32.5825 }).accuracyM, null, "MeshCentral coordinates without a reported radius stay unqualified");
     assert.equal(nodeCoordinates({ iploc: "0.0512,32.4637" }).lat, 0.0512);
     assert.equal(nodeCoordinates({ lat: 0, lon: 0 }), null, "0,0 is no GPS fix");
     assert.equal(nodePublicIp({ ip: "10.0.0.8", host: "1.2.3.4" }), "1.2.3.4");
@@ -47,7 +48,7 @@ describe("staff Google Maps location", () => {
   let deviceId;
 
   before(async () => {
-    server = await startServer({ lookupFetch: fakeLookup });
+    server = await startServer({ lookupFetch: fakeLookup, deviceProbe: async () => "offline" });
     ctx = await bootstrap(server.base);
     const created = await ctx.admin.post("/api/devices", { organizationId: ctx.orgA, name: "Accounts laptop", address: "8.8.8.8" });
     assert.equal(created.status, 201);
@@ -78,6 +79,7 @@ describe("staff Google Maps location", () => {
     const pin = await ctx.admin.post(`/api/devices/${deviceId}/location`, { ...KAMPALA, source: "manual" });
     assert.equal(pin.status, 200);
     assert.equal(pin.data.location.lat, KAMPALA.lat);
+    assert.equal(pin.data.location.accuracyM, null, "a manually pinned place has no fabricated accuracy radius");
     assert.match(pin.data.location.mapsUrl, /google\.com\/maps\?q=0\.3476,32\.5825/);
     assert.match(pin.data.location.embedUrl, /google\.com\/maps\?q=0\.3476,32\.5825/);
     assert.equal(pin.data.device.location.lat, KAMPALA.lat);
@@ -103,13 +105,22 @@ describe("staff Google Maps location", () => {
     const ip = await ctx.tech.post(`/api/devices/${deviceId}/locate`, { ip: "1.2.3.4" });
     assert.equal(ip.status, 200);
     assert.equal(ip.data.location.source, "ip");
+    assert.equal(ip.data.location.accuracyM, null, "IP geolocation source supplied no measured radius");
     assert.match(ip.data.location.label, /Kampala/);
     assert.match(ip.data.notice, /not the room/);
 
     const place = await ctx.tech.post(`/api/devices/${deviceId}/locate`, { place: "Kampala" });
     assert.equal(place.status, 200);
     assert.equal(place.data.location.source, "manual");
+    assert.equal(place.data.location.accuracyM, null, "place lookup does not imply GPS accuracy");
     assert.match(place.data.location.label, /Kampala/);
+  });
+
+  test("staff browser location retains only an explicitly supplied accuracy radius", async () => {
+    const gps = await ctx.admin.post(`/api/devices/${deviceId}/location`, { ...KAMPALA, source: "gps", accuracyM: 42, label: "Staff browser position" });
+    assert.equal(gps.status, 200);
+    assert.equal(gps.data.location.source, "gps");
+    assert.equal(gps.data.location.accuracyM, 42);
   });
 
   test("invalid coordinates are rejected", async () => {

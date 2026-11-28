@@ -1,4 +1,4 @@
-import { api, badge, button, card, clear, empty, errorBox, fmtDate, fmtDateTime, fmtRelative, h, icon, isRole, label, money, skeleton, state, toast } from "./core.js";
+import { api, badge, button, card, clear, confirmDialog, dialog, empty, errorBox, fmtDate, fmtDateTime, fmtRelative, h, icon, isRole, label, money, skeleton, state, toast } from "./core.js";
 import { actionText } from "./history.js";
 
 const STATUS_ORDER = ["new", "open", "in_progress", "pending_customer"];
@@ -67,22 +67,52 @@ function attentionCard(d, admin) {
 }
 
 function trendChart(trend) {
+  const width = 720;
+  const height = 214;
+  const pad = { left: 38, right: 12, top: 12, bottom: 34 };
+  const plotWidth = width - pad.left - pad.right;
+  const plotHeight = height - pad.top - pad.bottom;
   const max = Math.max(1, ...trend.map((t) => Math.max(t.opened, t.resolved)));
   const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const totals = trend.reduce((acc, t) => ({ opened: acc.opened + t.opened, resolved: acc.resolved + t.resolved }), { opened: 0, resolved: 0 });
-  const cols = trend.map((t, i) => {
-    const opened = h("span", { class: `col-bar opened${t.opened ? "" : " zero"}` });
-    const resolved = h("span", { class: `col-bar resolved${t.resolved ? "" : " zero"}` });
-    opened.style.height = `${(t.opened / max) * 100}%`;
-    resolved.style.height = `${(t.resolved / max) * 100}%`;
-    const date = dayFmt.format(new Date(`${t.day}T12:00:00Z`));
-    return h("div", { class: "chart-col", title: `${date}: ${t.opened} opened, ${t.resolved} resolved` },
-      h("div", { class: "chart-bars" }, opened, resolved),
-      h("span", { class: "chart-x" }, i % 2 === 0 || i === trend.length - 1 ? date : ""));
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "activity-chart");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Last 14 days: ${totals.opened} tickets opened, ${totals.resolved} resolved`);
+  const add = (tag, attrs) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    svg.append(node);
+    return node;
+  };
+  for (let i = 0; i <= 4; i += 1) {
+    const value = Math.round((max * i) / 4);
+    const y = pad.top + plotHeight - (i / 4) * plotHeight;
+    add("line", { x1: pad.left, y1: y, x2: width - pad.right, y2: y, class: "chart-gridline" });
+    const axis = add("text", { x: pad.left - 9, y: y + 4, "text-anchor": "end", class: "chart-axis-label" });
+    axis.textContent = String(value);
+  }
+  const xAt = (index) => pad.left + (trend.length <= 1 ? plotWidth / 2 : (index / (trend.length - 1)) * plotWidth);
+  const yAt = (value) => pad.top + plotHeight - (value / max) * plotHeight;
+  for (const [key, color, fill] of [["opened", "#1874d1", "rgba(24,116,209,.10)"], ["resolved", "#14975d", "rgba(20,151,93,.08)"]]) {
+    const points = trend.map((item, index) => [xAt(index), yAt(item[key])]);
+    if (!points.length) continue;
+    const linePath = points.map(([x, y], index) => `${index ? "L" : "M"}${x},${y}`).join(" ");
+    const areaPath = `${linePath} L${points.at(-1)[0]},${pad.top + plotHeight} L${points[0][0]},${pad.top + plotHeight} Z`;
+    add("path", { d: areaPath, fill, class: "chart-area" });
+    add("path", { d: linePath, fill: "none", stroke: color, "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    points.forEach(([x, y], index) => add("circle", { cx: x, cy: y, r: 3.2, fill: color, class: "chart-point", "aria-label": `${trend[index].day}: ${trend[index][key]} ${key}` }));
+  }
+  trend.forEach((item, index) => {
+    if (index % 2 !== 0 && index !== trend.length - 1) return;
+    const date = dayFmt.format(new Date(`${item.day}T12:00:00Z`));
+    const text = add("text", { x: xAt(index), y: height - 8, "text-anchor": index === 0 ? "start" : index === trend.length - 1 ? "end" : "middle", class: "chart-axis-label" });
+    text.textContent = date;
   });
   return h("div", {},
     h("div", { class: "legend" }, h("span", {}, h("i", { class: "swatch opened" }), `Opened (${totals.opened})`), h("span", {}, h("i", { class: "swatch resolved" }), `Resolved (${totals.resolved})`)),
-    h("div", { class: "chart", role: "img", "aria-label": `Last 14 days: ${totals.opened} tickets opened, ${totals.resolved} resolved` }, cols));
+    svg);
 }
 
 function breakdown(title, counts, order, tones) {
@@ -122,6 +152,235 @@ function activityFeed(items) {
       h("small", { class: "muted block" }, fmtRelative(a.at))))));
 }
 
+function priorityDonut(counts = {}) {
+  const colors = { urgent: "var(--bad)", high: "var(--warn)", normal: "var(--brand)", low: "var(--muted)" };
+  const total = PRIORITY_ORDER.reduce((sum, key) => sum + (counts[key] || 0), 0);
+  let cursor = 0;
+  const slices = PRIORITY_ORDER.filter((key) => counts[key] > 0).map((key) => {
+    const start = cursor;
+    cursor += (counts[key] / (total || 1)) * 100;
+    return `${colors[key]} ${start}% ${cursor}%`;
+  });
+  const donut = h("div", { class: "priority-donut", role: "img", "aria-label": `${total} active tickets by priority` },
+    h("div", { class: "priority-donut-hole" }, h("strong", {}, total), h("small", {}, "active")));
+  donut.style.background = slices.length ? `conic-gradient(${slices.join(",")})` : "var(--surface-2)";
+  return h("div", { class: "priority-layout" }, donut,
+    h("ul", { class: "breakdown-legend priority-legend" }, PRIORITY_ORDER.map((key) => h("li", {},
+      h("i", { class: `swatch ${key === "urgent" ? "bad" : key === "high" ? "warn" : key === "normal" ? "primary" : "muted"}` }),
+      h("span", { class: "grow" }, label(key)), h("strong", {}, counts[key] || 0)))));
+}
+
+function actionTile(title, detail, iconName, href, onClick = null, tone = "") {
+  const children = [h("span", { class: `action-tile-icon ${tone}` }, icon(iconName)), h("strong", {}, title), h("small", {}, detail)];
+  if (onClick) {
+    const tile = button("", onClick, { kind: "action-tile" });
+    tile.append(...children);
+    return tile;
+  }
+  return h("a", { class: "action-tile", href }, children);
+}
+
+function openDashboardDiagnostics() {
+  const input = h("input", { type: "text", maxlength: 253, placeholder: "Device host or website", "aria-label": "Computer or website to check", autocomplete: "off", spellcheck: "false" });
+  const result = h("div", { class: "check-result" });
+  const submit = button("Run check", null, { kind: "primary", type: "submit", iconName: "pulse" });
+  const form = h("form", { class: "check-form", onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    clear(result, h("p", { class: "muted small" }, "Checking from the OSVIA server…"));
+    try {
+      clear(result, renderCheck(await api("POST", "/api/tools/check", { host: input.value })));
+    } catch (error) {
+      clear(result, h("p", { class: "form-error", role: "alert" }, error.message));
+    } finally {
+      submit.disabled = false;
+    }
+  } }, input, submit);
+  dialog("Run diagnostics", [
+    h("p", { class: "muted small" }, "Checks run from the OSVIA server. You may check devices and websites you are authorized to manage; the portal returns measured DNS, reachability, port, and certificate results."),
+    form,
+    result,
+  ]);
+  input.focus();
+}
+
+function quickActions(main) {
+  const createTicket = async () => {
+    const { newTicketDialog } = await import("./pages-main.js");
+    await newTicketDialog(() => loadDashboard(main));
+  };
+  const admin = state.me.role === "admin";
+  const tiles = [
+    actionTile("Register device", "Open asset inventory", "device", "#/devices"),
+    actionTile("Create ticket", "Start a support request", "plus", null, createTicket),
+    actionTile("Discover devices", "Open network map", "search", "#/map"),
+    actionTile("Run diagnostics", "Test an authorized host", "pulse", null, openDashboardDiagnostics, "warm"),
+    actionTile("Schedule maintenance", "Plan preventive work", "calendar", "#/maintenance"),
+    admin ? actionTile("Run backup", "Create a server backup", "download", null, async () => {
+      const confirmed = await confirmDialog("Create a server backup", "This writes a new backup file on the portal server and records the action in the audit log. Continue?", { confirmLabel: "Create backup" });
+      if (!confirmed) return;
+      const result = await api("POST", "/api/admin/backups");
+      toast(result.message);
+    }, "blue") : actionTile("Remote Desk", "Review consent and readiness", "remote", "#/remote", null, "blue"),
+    actionTile("Generate report", "Open operational reports", "chart", "#/reports", null, "purple"),
+    admin ? actionTile("Manage settings", "System and portal setup", "settings", "#/settings", null, "blue") : actionTile("Open monitoring", "Review live service checks", "pulse", "#/monitoring", null, "green"),
+    admin ? actionTile("Add user", "Manage OSVIA team access", "users", "#/team", null, "purple") : actionTile("View incidents", "Review active incidents", "alert", "#/incidents", null, "warm"),
+  ];
+  return card("Quick Actions", h("div", { class: "action-grid" }, tiles));
+}
+
+function systemHealthCard(health) {
+  const entries = Object.entries(health || {});
+  const healthy = entries.filter(([, item]) => item.status === "ok").length;
+  const total = entries.length;
+  const percent = total ? Math.round((healthy / total) * 100) : null;
+  const ring = h("div", { class: "system-health-ring", role: "img", "aria-label": percent === null ? "No service health data reported" : `${percent}% of tracked services are healthy` },
+    h("div", { class: "system-health-hole" }, h("strong", {}, percent === null ? "—" : `${percent}%`), h("small", {}, "healthy")));
+  if (percent !== null) ring.style.background = `conic-gradient(var(--ok) ${percent}%, var(--surface-2) ${percent}% 100%)`;
+  const list = h("ul", { class: "health-mini-list" }, entries.slice(0, 4).map(([name, item]) => h("li", {},
+    h("span", { class: `health-status-dot ${item.status === "ok" ? "ok" : item.status === "error" || item.status === "stale" ? "bad" : "warn"}` }),
+    h("strong", {}, HEALTH_NAMES[name] || label(name)), badge(item.status))));
+  return card("System Health", [
+    h("div", { class: "system-health-overview" }, ring, h("div", {},
+      h("strong", {}, total ? `${healthy} of ${total} tracked services healthy` : "No service checks reported"),
+      h("small", { class: "muted block" }, total && healthy < total ? "A service may need configuration or attention." : "Based on recorded portal health checks."))),
+    list,
+  ], { actions: state.me.role === "admin" ? h("a", { href: "#/settings?tab=system", class: "link" }, "View details") : null });
+}
+
+function serviceStatusCard(d) {
+  const health = d.health || {};
+  const online = d.devices.online || 0;
+  const offline = d.devices.offline || 0;
+  const unknown = d.devices.unknown || 0;
+  const monitorUp = Math.max(0, (d.monitors.total || 0) - (d.monitors.down || 0) - (d.monitors.stale || 0) - (d.monitors.unknown || 0));
+  const items = [
+    ["Device reachability", `${online} online · ${offline} offline · ${unknown} not checked`, offline ? "offline" : unknown ? "unknown" : "online"],
+    ["Website monitors", d.monitors.total ? `${monitorUp} up · ${d.monitors.down} down · ${d.monitors.stale} stale` : "No monitors configured", d.monitors.down ? "down" : d.monitors.stale || d.monitors.unknown ? "stale" : d.monitors.total ? "up" : "unknown"],
+    ["Device-check service", health.device_runner?.detail || "No recent check detail", health.device_runner?.status || "unknown"],
+    ["MeshCentral integration", health.meshcentral?.detail || "No recent integration detail", health.meshcentral?.status || "unknown"],
+  ];
+  return card("Server & Network Status", [
+    h("ul", { class: "service-status-list" }, items.map(([name, detail, status]) => h("li", {},
+      h("span", { class: "service-status-icon" }, icon(name === "Device reachability" ? "device" : name === "Website monitors" ? "pulse" : name === "MeshCentral integration" ? "remote" : "activity")),
+      h("div", { class: "grow" }, h("strong", {}, name), h("small", { class: "muted block" }, detail)), badge(status)))),
+    h("p", { class: "muted small status-disclaimer" }, "Portal-reported checks only. Host CPU, disk, and network-throughput telemetry is not connected."),
+  ], { actions: h("a", { href: "#/monitoring", class: "link" }, "Monitoring") });
+}
+
+function telemetryDemoCard() {
+  let tick = 0;
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const cpuValue = h("strong", { class: "telemetry-value" }, "—");
+  const diskValue = h("strong", { class: "telemetry-value" }, "—");
+  const networkValue = h("strong", { class: "telemetry-value" }, "—");
+  const networkDetail = h("small", { class: "muted telemetry-detail" }, "Download — · Upload —");
+  const sampledAt = h("small", { class: "muted telemetry-timestamp" });
+  const cpuFill = h("span", { class: "telemetry-meter-fill" });
+  const diskFill = h("span", { class: "telemetry-meter-fill" });
+  const networkFill = h("span", { class: "telemetry-meter-fill" });
+  const metric = (name, unit, value, fill, detail = null) => h("div", { class: "telemetry-metric" },
+    h("div", { class: "telemetry-metric-head" }, h("strong", {}, name), h("small", { class: "muted" }, unit)),
+    value,
+    h("div", { class: "telemetry-meter", role: "img", "aria-label": `${name} simulated level` }, fill),
+    detail);
+  const body = h("div", { class: "telemetry-body" },
+    h("p", { class: "muted small telemetry-note" }, "Demo stream only: these synthetic values refresh every 5 seconds and are not measured from any customer device. Live host telemetry requires an enrolled agent."),
+    h("div", { class: "telemetry-metrics" },
+      metric("CPU utilization", "%", cpuValue, cpuFill),
+      metric("Disk used", "%", diskValue, diskFill, h("small", { class: "muted telemetry-detail" }, "Simulated demo volume")),
+      metric("Network throughput", "Mbps", networkValue, networkFill, networkDetail)),
+    sampledAt);
+  const panel = card("Host Telemetry · Simulation", body, { cls: "telemetry-card", actions: badge("warn", "SIMULATED") });
+  const update = () => {
+    tick += 1;
+    const phase = tick * 0.83;
+    const cpu = Math.round(clamp(29 + 17 * Math.sin(phase) + 8 * Math.sin(phase * 0.37), 6, 88));
+    const disk = Math.round((67.2 + 0.4 * Math.sin(tick / 18)) * 10) / 10;
+    const download = clamp(5.4 + 4.2 * Math.sin(phase * 0.61), 0.4, 12).toFixed(1);
+    const upload = clamp(2.1 + 1.7 * Math.cos(phase * 0.79), 0.3, 6).toFixed(1);
+    const totalNetwork = Number(download) + Number(upload);
+    cpuValue.textContent = `${cpu}%`;
+    diskValue.textContent = `${disk}%`;
+    networkValue.textContent = `${totalNetwork.toFixed(1)} Mbps`;
+    networkDetail.textContent = `Download ${download} · Upload ${upload} Mbps`;
+    cpuFill.style.width = `${cpu}%`;
+    diskFill.style.width = `${disk}%`;
+    networkFill.style.width = `${Math.min(100, totalNetwork * 4)}%`;
+    sampledAt.textContent = `Last simulated sample: ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Kampala" }).format(new Date())} Kampala time`;
+  };
+  update();
+  const timer = setInterval(() => {
+    if (!panel.isConnected) clearInterval(timer);
+    else update();
+  }, 5000);
+  return panel;
+}
+
+function deviceDiscoveryCard(d) {
+  const values = [
+    ["Managed", d.devices.total || 0, "device"],
+    ["Online", d.devices.online || 0, "check"],
+    ["On map", d.devices.onMap || 0, "map"],
+    ["Remote ready", d.devices.remoteReady || 0, "remote"],
+  ];
+  return card("Device Discovery", [
+    h("p", { class: "muted small" }, "Counts reflect registered portal devices and their latest reported state; discovery does not silently install agents."),
+    h("div", { class: "discovery-stats" }, values.map(([name, value, iconName]) => h("div", {}, h("span", {}, icon(iconName)), h("strong", {}, value), h("small", {}, name)))),
+    h("a", { class: "btn small primary", href: "#/map" }, "Open device map"),
+  ]);
+}
+
+function currentAlertsCard(d, admin) {
+  const items = attentionItems(d, admin);
+  const body = items.length
+    ? h("ul", { class: "alert-list" }, items.slice(0, 5).map(([count, text, tone, href, iconName]) => h("li", {},
+      h("span", { class: `alert-icon ${tone}` }, icon(iconName)), h("a", { href }, h("strong", {}, text), h("small", { class: "muted block" }, count === 1 ? "1 item currently needs attention" : `${count} items currently need attention`)))))
+    : h("div", { class: "alerts-clear" }, icon("check"), h("div", {}, h("strong", {}, "No current alerts"), h("small", { class: "muted block" }, "No failing checks or open attention items are reported.")));
+  return card("Recent Alerts", body);
+}
+
+function remoteSecurityCard(d) {
+  const ready = d.devices.remoteReady || 0;
+  return card("Secure Remote Support", [
+    h("div", { class: "security-card-intro" }, h("span", { class: "security-mark" }, icon("shield")), h("div", {},
+      h("strong", {}, `${ready} device${ready === 1 ? "" : "s"} remote-ready`),
+      h("small", {}, "Availability depends on a fresh agent link and recorded customer consent."))),
+    h("ul", { class: "security-points" },
+      h("li", {}, icon("check"), "Sessions are recorded with a reason."),
+      h("li", {}, icon("check"), "Customer admins can withdraw consent.")),
+    h("div", { class: "row-actions" },
+      h("a", { class: "btn small primary", href: "#/remote" }, "Open Remote Desk"),
+      h("a", { class: "btn small ghost", href: "#/map" }, "Open Map")),
+  ], { cls: "security-feature" });
+}
+
+function remoteDeskCard(d) {
+  const ready = d.devices.remoteReady || 0;
+  return card("Remote Desk", h("div", { class: "remote-card-body" },
+    h("div", { class: "remote-ready" }, h("span", { class: "remote-ready-icon" }, icon("remote")),
+      h("div", {}, h("strong", {}, ready), h("span", {}, "remote-ready agents"))),
+    h("p", { class: "muted small" }, ready
+      ? "Open Remote Desk to review available devices and start an authorized session."
+      : "No devices are currently counted as remote ready. Check agent enrollment and consent in Remote Desk."),
+    h("div", { class: "row-actions" },
+      h("a", { class: "btn primary small", href: "#/remote" }, "Open Remote Desk"),
+      h("a", { class: "btn ghost small", href: "#/devices" }, "Device inventory"))));
+}
+
+function deviceCoverageCard(d) {
+  const items = [
+    ["Online", d.devices.online || 0, "ok"],
+    ["Offline", d.devices.offline || 0, "bad"],
+    ["Not checked", d.devices.unknown || 0, "warn"],
+  ];
+  return card("Device coverage", h("div", {},
+    h("p", { class: "muted small" }, `${d.devices.total || 0} managed devices in the current staff view.`),
+    h("div", { class: "coverage-list" }, items.map(([name, count, tone]) => h("a", { href: "#/devices", class: "coverage-item" },
+      h("span", { class: `coverage-dot ${tone}` }), h("span", { class: "grow" }, name), h("strong", {}, count)))),
+    h("a", { href: "#/devices", class: "link coverage-link" }, "Open device inventory")));
+}
+
 function deviceTile(dev) {
   return h("a", { class: `device-tile ${dev.reachability}`, href: `#/devices/${dev.id}` },
     h("div", { class: "device-tile-top" }, h("strong", {}, dev.name), badge(dev.reachability)),
@@ -155,63 +414,99 @@ function changeLine(c, staff) {
       h("small", { class: "muted block" }, fmtRelative(c.at))));
 }
 
-export function staffDashboard(main, d, actions) {
+export function staffDashboard(main, d) {
   const admin = state.me.role === "admin";
-  const monitorsUp = d.monitors.total - d.monitors.down - d.monitors.stale - d.monitors.unknown;
+  const healthItems = Object.values(d.health || {});
+  const healthyCount = healthItems.filter((item) => item.status === "ok").length;
+  const healthPercent = healthItems.length ? Math.round((healthyCount / healthItems.length) * 100) : null;
+  const healthTone = healthPercent === null ? "warn" : healthPercent >= 95 ? "ok" : healthPercent >= 70 ? "warn" : "bad";
+  const dateText = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "Africa/Kampala" }).format(new Date());
+  const timeText = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Kampala" }).format(new Date());
   const kpis = h("div", { class: "kpis" },
-    kpi("Open tickets", d.tickets.open, { iconName: "ticket", tone: d.tickets.urgent ? "bad" : "info", hint: `${d.tickets.unassigned} unassigned · ${d.tickets.urgent} urgent`, href: "#/tickets" }),
-    kpi(admin ? "Assigned to me" : "My queue", d.tickets.mine, { iconName: "user", tone: "accent", hint: d.tickets.dueSoon ? `${d.tickets.dueSoon} reply due soon` : "Nothing due in the next 2 hours", href: "#/tickets?assigned=me" }),
-    kpi("Devices online", `${d.devices.online || 0} / ${d.devices.total || 0}`, {
-      iconName: "device", tone: d.devices.offline ? "warn" : "ok", href: "#/devices",
-      meter: d.devices.total ? (d.devices.online || 0) / d.devices.total : 0,
-      hint: `${d.devices.offline || 0} offline · ${d.devices.unknown || 0} not checked`,
-    }),
-    kpi("On the map", d.devices.onMap || 0, { iconName: "map", tone: d.devices.onMap ? "ok" : "warn", hint: d.devices.onMap ? "MeshCentral GPS or public IP" : "Open Map to detect devices", href: "#/map" }),
-    kpi("Remote ready", d.devices.remoteReady || 0, { iconName: "remote", tone: d.devices.remoteReady ? "ok" : "warn", hint: "Consented MeshCentral agents", href: "#/remote" }),
-    kpi("Monitors up", d.monitors.total ? `${Math.max(0, monitorsUp)} / ${d.monitors.total}` : "—", {
-      iconName: "pulse", tone: d.monitors.down ? "bad" : d.monitors.stale ? "warn" : "ok", href: "#/monitoring",
-      meter: d.monitors.total ? Math.max(0, monitorsUp) / d.monitors.total : null,
-      hint: d.monitors.total ? `${d.monitors.down} down · ${d.monitors.stale} stale` : "No monitors yet",
-    }),
+    kpi("Total devices", d.devices.total || 0, { iconName: "device", tone: "info", hint: `${d.devices.onMap || 0} with a reported position`, href: "#/devices" }),
+    kpi("Online", d.devices.online || 0, { iconName: "check", tone: "ok", hint: `${d.devices.total ? Math.round(((d.devices.online || 0) / d.devices.total) * 100) : 0}% of managed devices`, href: "#/devices?reachability=online", meter: d.devices.total ? (d.devices.online || 0) / d.devices.total : 0 }),
+    kpi("Offline", d.devices.offline || 0, { iconName: "alert", tone: d.devices.offline ? "bad" : "ok", hint: `${d.devices.unknown || 0} not checked`, href: "#/devices?reachability=offline" }),
+    kpi("Open tickets", d.tickets.open || 0, { iconName: "ticket", tone: d.tickets.urgent ? "bad" : "info", hint: `${d.tickets.unassigned || 0} unassigned · ${d.tickets.urgent || 0} urgent`, href: "#/tickets" }),
     admin
-      ? kpi("Verified this month", money(d.finance.verifiedThisMonth), { iconName: "money", tone: "ok", hint: `${money(d.finance.pendingAmount)} waiting for verification`, href: "#/billing" })
-      : kpi("Maintenance overdue", d.maintenanceOverdue, { iconName: "wrench", tone: d.maintenanceOverdue ? "warn" : "ok", hint: `${d.maintenanceDueWeek} due this week`, href: "#/maintenance" }),
+      ? kpi("Revenue (UGX)", money(d.finance.verifiedThisMonth), { iconName: "money", tone: "accent", hint: `${money(d.finance.pendingAmount)} pending verification`, href: "#/billing" })
+      : kpi("Remote-ready", d.devices.remoteReady || 0, { iconName: "remote", tone: d.devices.remoteReady ? "ok" : "warn", hint: "Availability also requires customer consent", href: "#/remote" }),
+    kpi("System health", healthPercent === null ? "No data" : `${healthPercent}%`, { iconName: "shield", tone: healthTone, hint: healthItems.length ? `${healthyCount} of ${healthItems.length} tracked services healthy` : "No health checks reported", href: "#/settings?tab=system", meter: healthPercent === null ? null : healthPercent / 100 }),
   );
 
-  const statusTones = { new: "info", open: "primary", in_progress: "accent", pending_customer: "warn" };
-  const priorityTones = { urgent: "bad", high: "warn", normal: "info", low: "muted" };
-
   const sections = [
-    h("div", { class: "dash-hero" },
-      h("div", {}, h("p", { class: "eyebrow" }, todayLine()), h("h1", {}, `Good ${greeting()}, ${state.me.name.split(" ")[0]}`),
-        h("p", { class: "muted" }, admin ? "Here is what needs you across OSVIA Business Care today." : "Your queue and the systems you look after.")),
-      h("div", { class: "page-actions" }, button("Refresh", () => loadDashboard(main), { kind: "ghost", iconName: "refresh" }), actions)),
-    attentionCard(d, admin),
+    h("section", { class: "dash-hero" },
+      h("div", { class: "hero-copy" }, h("p", { class: "eyebrow" }, "OSVIA BUSINESS CARE"), h("h1", {}, `Good ${greeting()}, ${state.me.name}!`),
+        h("p", {}, "Live overview of managed devices, support tickets, service checks and business operations.")),
+      h("div", { class: "hero-date" }, icon("calendar"), h("div", {}, h("strong", {}, dateText), h("span", {}, timeText)), button("", () => loadDashboard(main), { kind: "hero-refresh icon-only", iconName: "refresh", title: "Refresh live dashboard" })),
+      h("div", { class: "hero-rack", "aria-hidden": "true" }, h("div", { class: "rack-stack" }, [0, 1, 2].map(() => h("div", { class: "rack-unit" }, h("i"), h("span"), h("span")))), h("span", { class: "rack-check" }, icon("check")))),
     kpis,
-    h("div", { class: "dash-grid" },
-      card("Ticket activity · last 14 days", trendChart(d.trend), { cls: "span-2" }),
-      card("Open work", [breakdown("By status", d.byStatus, STATUS_ORDER, statusTones), breakdown("By priority", d.byPriority, PRIORITY_ORDER, priorityTones)])),
-    h("div", { class: "dash-grid" },
-      card("Devices right now", d.liveDevices?.length ? h("div", { class: "device-grid" }, d.liveDevices.map(deviceTile)) : empty("No devices yet"), { cls: "span-2", actions: h("span", { class: "row-actions" }, h("a", { href: "#/map", class: "link" }, "Map"), h("a", { href: "#/devices", class: "link" }, "All devices")) }),
-      card("Live map", dashboardMap(d.mapDevices), { actions: h("a", { href: "#/map", class: "link" }, "Open map") })),
-    h("div", { class: "dash-grid" },
-      card("Status changes", d.statusChanges?.length ? h("ul", { class: "activity" }, d.statusChanges.map((c) => changeLine(c, true))) : empty("No status changes yet. Checks run every 15 seconds."), { cls: "span-2" })),
-    h("div", { class: "dash-grid" },
-      card("Latest active tickets", ticketList(d.recentTickets), { cls: "span-2", actions: h("a", { href: "#/tickets", class: "link" }, "View all tickets") }),
-      card("System health", healthList(d.health), { actions: admin ? h("a", { href: "#/settings?tab=system", class: "link" }, "Details") : null })),
+    h("div", { class: "dashboard-top" },
+      card("Analytics Overview", trendChart(d.trend), { cls: "analytics-panel", actions: h("span", { class: "period-pill" }, "Last 14 days") }),
+      systemHealthCard(d.health),
+      quickActions(main)),
+    h("div", { class: "dashboard-middle" },
+      card("Recent Activities", admin && d.activity?.length ? activityFeed(d.activity) : (d.statusChanges?.length ? h("ul", { class: "activity" }, d.statusChanges.map((c) => changeLine(c, true))) : empty("No recent activity recorded yet")), { actions: admin ? h("a", { href: "#/audit", class: "link" }, "View audit log") : null }),
+      card("Open Tickets by Priority", priorityDonut(d.byPriority), { actions: h("a", { href: "#/tickets", class: "link" }, "View tickets") }),
+      serviceStatusCard(d),
+      card("Device Status Changes", d.statusChanges?.length ? h("ul", { class: "activity" }, d.statusChanges.slice(0, 4).map((c) => changeLine(c, true))) : empty("No status changes recorded", "Device checks update this panel when a state changes.")),
+      telemetryDemoCard()),
+    h("div", { class: "dashboard-bottom" },
+      aheadCard(d.ahead, "Upcoming Events"),
+      deviceDiscoveryCard(d),
+      currentAlertsCard(d, admin),
+      remoteSecurityCard(d)),
   ];
-  if (admin) {
-    sections.push(h("div", { class: "dash-grid" },
-      card("Business", h("dl", { class: "biz" },
-        bizItem("Active organizations", d.organizationsActive, "#/organizations"),
-        bizItem("Awaiting approval", d.organizationsPending, "#/organizations?status=pending", d.organizationsPending ? "warn" : ""),
-        bizItem("Payments to verify", `${d.paymentsPending} · ${money(d.finance.pendingAmount)}`, "#/billing", d.paymentsPending ? "warn" : ""),
-        bizItem("Outstanding invoices", money(d.finance.outstanding), "#/billing?tab=invoices"),
-        bizItem("Overdue invoices", d.invoicesOverdue, "#/billing?tab=invoices", d.invoicesOverdue ? "bad" : ""),
-        bizItem("Renewals in 14 days", d.renewalsDue, "#/organizations")), { cls: "span-2" }),
-      card("Recent activity", activityFeed(d.activity), { actions: h("a", { href: "#/audit", class: "link" }, "Audit log") })));
-  }
-  clear(main, ...sections);
+  clear(main, h("div", { class: "staff-dashboard" }, sections));
+}
+
+function renderCheck(data) {
+  const verdict = data.readiness || { state: "watch", headline: data.notice, steps: [] };
+  const tiles = [
+    ...data.ports.map((item) => h("div", { class: `diag-item ${item.open ? "ok" : "bad"}` }, h("strong", {}, item.name), h("span", {}, item.open ? `Open · ${item.port}` : `Closed · ${item.port}`))),
+  ];
+  const links = [
+    ...(data.devices || []).map((item) => h("a", { href: `#/devices/${item.id}` }, item.organizationName ? `${item.name} · ${item.organizationName}` : item.name)),
+    ...(data.monitors || []).map((item) => h("a", { href: `#/monitoring/${item.id}` }, item.name)),
+  ];
+  return h("div", { class: "diag" },
+    h("div", { class: `readiness ${verdict.state}` }, h("div", {}, h("strong", {}, verdict.state === "go" ? "Go" : verdict.state === "stop" ? "Stop" : "Watch"), h("span", {}, verdict.headline))),
+    h("div", { class: "diag-grid" }, (verdict.steps || []).map((step) => h("div", { class: `diag-item ${step.ok ? "ok" : "bad"}` }, h("strong", {}, step.name), h("span", {}, step.detail)))),
+    tiles.length ? h("div", { class: "diag-grid" }, tiles) : null,
+    h("p", { class: "muted small" }, `${data.notice} Checked ${data.host}.`),
+    links.length ? h("p", { class: "small" }, "Already in the portal: ", links.flatMap((link, index) => (index ? [", ", link] : [link]))) : null);
+}
+
+function aheadCard(items, title = "Upcoming events & deadlines") {
+  const body = items?.length
+    ? h("ul", { class: "ahead-list" }, items.map((item) => h("li", {},
+      h("a", { href: item.href },
+        h("span", { class: item.overdue ? "ahead-when bad" : "ahead-when" }, item.overdue ? "Overdue" : fmtRelative(item.at)),
+        h("span", { class: "grow" }, h("strong", { class: "block" }, item.title), h("small", { class: "muted" }, item.detail))))))
+    : h("p", { class: "muted" }, "Nothing dated to fail in the next 45 days. Reply targets, warranties, maintenance, renewals, and invoices show up here as soon as they are set.");
+  return card(title, body);
+}
+
+function checkTool() {
+  const input = h("input", { type: "text", maxlength: 253, placeholder: "osviatech.com or 192.168.1.8", "aria-label": "Computer or website to check", autocomplete: "off", spellcheck: "false" });
+  const result = h("div", { class: "check-result" });
+  const submit = button("Check", null, { kind: "primary", type: "submit", iconName: "pulse" });
+  const form = h("form", { class: "check-form", onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    clear(result, h("p", { class: "muted small" }, "Checking from the OSVIA server…"));
+    try {
+      clear(result, renderCheck(await api("POST", "/api/tools/check", { host: input.value })));
+    } catch (error) {
+      clear(result, h("p", { class: "form-error", role: "alert" }, error.message));
+    } finally {
+      submit.disabled = false;
+    }
+  } }, input, submit);
+  return card("Check a computer or website", [
+    h("p", { class: "muted small" }, "The check walks the real path: name, reach, door, certificate, then the page. A certificate inside 14 days is a watch, not a surprise later."),
+    form,
+    result,
+  ]);
 }
 
 function bizItem(title, value, href, tone = "") {
@@ -293,6 +588,8 @@ export function customerDashboard(main, d, actions) {
       h("div", { class: "page-actions" }, button("Refresh", () => loadDashboard(main), { kind: "ghost", iconName: "refresh" }), org.status === "active" ? actions : [])),
     banners,
     attention,
+    aheadCard(d.ahead),
+    checkTool(),
     h("div", { class: "kpis" },
       kpi("Devices online", `${d.devices.online || 0} / ${d.devices.total || 0}`, {
         iconName: "device", tone: offline ? "bad" : "ok", href: "#/devices",

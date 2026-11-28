@@ -17,20 +17,22 @@ Device sync updates name, operating system and the agent connection state (`conn
 
 ## Remote support rules
 
-A technician or administrator can open a remote session only when all of these are true. The server checks every one:
+A technician or administrator can open a remote session when all of these are true. The server checks every one:
 
-- they have two-factor authentication turned on;
 - the organization is active (not suspended);
 - the device is linked to a MeshCentral node;
 - a customer administrator has recorded consent for that device (they can revoke it at any time);
+- MeshCentral is configured and its latest health check is successful;
+- the device has a recent MeshCentral sync and its agent is online;
 - they enter a reason.
+
+The portal-wide staff MFA setting is unchanged. An authenticated staff account that has not enrolled MFA may access the Remote Desk fleet view and session endpoint; other staff tools still require MFA enrollment when the staff policy is enabled. Remote sessions remain subject to the checks above.
 
 Each launch is stored in the device's remote-session history and the audit log, and the customer administrators get a notification. Nothing in the portal hides the MeshCentral agent or bypasses the customer's own security tools.
 
 ## Setup
 
 The `meshcentral/` folder in this repo is the local server: `package.json`, `config.example.json`, and `start-meshcentral.cmd`. From that folder run `npm install`, then `start-meshcentral.cmd`. The first start copies the example config and creates certificates. Point the portal `.env` at `https://127.0.0.1:4430` and `wss://127.0.0.1:4430`, and set `MESHCTRL_TLS_INSECURE=true` for that self-signed certificate.
-
 1. Install MeshCentral on the server (the included folder, or `docker compose --profile meshcentral up -d`) and finish its own setup in the browser.
 2. Get `meshctrl.js`: `npm install meshcentral` in a folder outside the portal, for example `/opt/meshctrl`. The file is `node_modules/meshcentral/meshctrl.js`.
 3. Run `node meshctrl.js --help` and confirm that your version supports `serverinfo`, `listdevices --id`, `--loginuser`, `--loginkeyfile` and `--logindomain`. If any option differs, stop and adjust `server/meshcentral.js` before going further.

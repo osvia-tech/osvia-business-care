@@ -199,7 +199,7 @@ export function monitorFreshness(monitor, now = Date.now()) {
 }
 
 export function announceDeviceStatus(db, device, previous, status, at) {
-  if (!["online", "offline"].includes(status) || previous === status) return;
+  if (!["online", "offline"].includes(status) || !["online", "offline"].includes(previous) || previous === status) return;
   const watchers = orgWatchers(db, device.organization_id, [device.assigned_user_id]);
   const offline = status === "offline";
   notifyUsers(db, watchers, {
@@ -221,11 +221,11 @@ export function announceDeviceStatus(db, device, previous, status, at) {
   });
 }
 
-export async function applyDeviceCheck(db, deviceId) {
+export async function applyDeviceCheck(db, deviceId, deviceProbe = probe) {
   const device = db.prepare("SELECT * FROM devices WHERE id = ?").get(deviceId);
   if (!device) return null;
   if (!device.address || device.source === "meshcentral") return device;
-  const reachability = await probe(device.address, device.check_port);
+  const reachability = await deviceProbe(device.address, device.check_port);
   const checkedAt = nowIso();
   const changed = device.reachability !== reachability;
   transaction(db, () => {
@@ -233,7 +233,7 @@ export async function applyDeviceCheck(db, deviceId) {
       reachability, checkedAt, reachability, checkedAt, deviceId,
     );
     recordDeviceStatus(db, deviceId, device.reachability, reachability, "network_check", checkedAt);
-    if (reachability === "offline" && changed && !inMaintenance(db, device.organization_id, checkedAt) && device.operational_status === "in_service") {
+    if (reachability === "offline" && device.reachability === "online" && !inMaintenance(db, device.organization_id, checkedAt) && device.operational_status === "in_service") {
       openIncident(db, { organizationId: device.organization_id, deviceId, title: `${device.name} stopped responding`, severity: "minor", customerVisible: true });
     }
     if (reachability === "online") resolveIncident(db, "device_id", deviceId, "The device answered a check again.");
@@ -251,7 +251,7 @@ export async function refreshDevices(db) {
 export function meshIncidents(db) {
   const rows = db.prepare("SELECT * FROM devices WHERE source = 'meshcentral' AND archived_at IS NULL").all();
   for (const device of rows) {
-    if (device.reachability === "offline" && device.operational_status === "in_service" && !inMaintenance(db, device.organization_id)) {
+    if (device.reachability === "offline" && device.last_connection && device.operational_status === "in_service" && !inMaintenance(db, device.organization_id)) {
       openIncident(db, { organizationId: device.organization_id, deviceId: device.id, title: `${device.name} agent is disconnected`, severity: "minor", customerVisible: true });
     }
     if (device.reachability === "online") resolveIncident(db, "device_id", device.id, "MeshCentral reports the agent connected again.");

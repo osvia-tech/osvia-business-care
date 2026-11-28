@@ -1,0 +1,226 @@
+{"capture":{"captureId":"capture_7972d6f0-9f46-4bbe-9b7e-07821670a328","coordinateSpace":"css-pixel","height":587,"mimeType":"image/png","mode":"viewport","width":505}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/".
+1278 AXWebArea OSVIA Business Care
+  1279 generic
+    1280 link Skip to content
+    1282 complementary
+      1283 link OSVIA TECH BUSINESS CARE
+        1284 image OSVIA TECH
+        1285 text BUSINESS CARE
+      1286 navigation Main
+        1287 link Dashboard
+        1289 link Tickets
+        1291 link Organizations
+        1293 link Devices
+        1295 link Map
+        1297 link Remote desk
+        1299 link Maintenance
+        1301 link Monitoring
+        1303 link Incidents
+        1305 link Billing
+        1307 link Reports
+        1309 link OSVIA team
+        1311 link Audit log
+        1313 link Settings
+      1315 link OT osvia technologies Super administrator
+        1316 text OT
+        1317 strong
+          1318 text osvia technologies
+        1320 text Super administrator
+      1321 button Sign out
+    1323 banner
+      1324 button Open menu
+      1326 text OSVIA TECHNOLOGIES
+      1327 button Search or jump to a page (Ctrl+K)
+      1329 text LIVE
+      1330 button Switch theme, Description: Switch light or dark theme
+      1331 link Notifications, Description: Notifications
+        1804 text 99+
+      1332 link Account, Description: Account
+    1333 main
+      1334 generic
+        1335 generic
+          1336 paragraph
+            1337 text SATURDAY, 28 NOVEMBER 2026
+          1338 heading Good morning, osvia
+          1340 paragraph
+            1341 text Your business operations at a glance. Live figures are drawn from the OSVIA portal.
+        1342 generic
+          1343 button Refresh
+          1345 button New ticket
+      1347 region Needs attention
+        1348 heading NEEDS ATTENTION
+        1350 link 1 Overdue invoices
+          1351 text 1
+          1352 text Overdue invoices
+      1353 link Managed devices 3 1 with a reported location
+        1354 text Managed devices
+        1356 text 3
+        1358 text 1 with a reported location
+      1359 link Devices online 2 67% 67% of managed devices
+        1360 text Devices online
+        1362 text 2
+        1363 image 67%
+        1365 text 67% of managed devices
+      1366 link Devices offline 0 1 not checked
+        1367 text Devices offline
+        1369 text 0
+        1371 text 1 not checked
+      1372 link Open tickets 1 0 unassigned · 0 urgent
+        1373 text Open tickets
+        1375 text 1
+        1377 text 0 unassigned · 0 urgent
+      1378 link Monitors up 4 / 4 0 down · 0 stale
+        1379 text Monitors up
+        1381 text 4 / 4
+        1383 text 0 down · 0 stale
+      1384 link Verified this month UGX 0 UGX 0 awaiting verification
+        1385 text Verified this month
+        1387 text UGX 0
+        1389 text UGX 0 awaiting verification
+      1390 generic
+        1391 sectionheader
+          1392 heading Ticket activity · last 14 days
+        1394 text Opened (0)
+        1395 text Resolved (0)
+        1396 image Last 14 days: 0 tickets opened, 0 resolved
+          1398 text 15 Nov
+          1399 generic, Description: 16 Nov: 0 opened, 0 resolved
+          1401 text 17 Nov
+          1402 generic, Description: 18 Nov: 0 opened, 0 resolved
+          1404 text 19 Nov
+          1405 generic, Description: 20 Nov: 0 opened, 0 resolved
+          1407 text 21 Nov
+          1408 generic, Description: 22 Nov: 0 opened, 0 resolved
+          1410 text 23 Nov
+          1411 generic, Description: 24 Nov: 0 opened, 0 resolved
+          1413 text 25 Nov
+          1414 generic, Description: 26 Nov: 0 opened, 0 resolved
+          1416 text 27 Nov
+          1418 text 28 Nov
+      1419 generic
+        1420 sectionheader
+          1421 heading System health
+          1423 link Service settings
+        1425 strong
+          1426 text 5 / 6
+        1427 text 1 need attention
+        1428 list
+          1429 list item
+            1430 strong
+              1431 text Backups
+            1433 text Last backup osvia-nightly-2026-11-28T07-32-32-351Z.sqlite (not encrypted: set BACKUP_KEY).
+            1434 text Healthy
+            1436 text 1 hour ago
+          1437 list item
+            1438 strong
+              1439 text Device checks
+            1441 text Checked 1 device(s).
+            1442 text Healthy
+            1444 text this minute
+          1445 list item
+            1446 strong
+              1447 text MeshCentral
+            1449 text Synchronized 2 organization group(s): 0 new, 1 updated, 0 placed on the map.
+            1450 text Healthy
+            1452 text 1 minute ago
+          1453 list item
+            1454 strong
+              1455 text Monitoring checks
+            1457 text Checked 0 monitor(s).
+            1458 text Healthy
+            1460 text 1 minute ago
+          1461 list item
+            1462 strong
+              1463 text Background jobs
+            1465 text Background checks ran.
+            1466 text Healthy
+            1468 text 1 minute ago
+          1469 list item
+            1470 strong
+              1471 text Email (SMTP)
+            1473 text Set SMTP_HOST and SMTP_FROM to send email.
+            1474 text Not configured
+            1476 text this minute
+      1477 generic
+        1478 sectionheader
+          1479 heading Quick actions
+        1481 button New ticket Create a support request
+          1482 strong
+            1483 text New ticket
+          1485 text Create a support request
+        1486 link Device inventory View managed devices
+          1487 strong
+            1488 text Device inventory
+          1490 text View managed devices
+        1491 link Live map Locate devices with reported locations
+          1492 strong
+            1493 text Live map
+          1495 text Locate devices with reported locations
+        1496 link Remote Desk Open consent-aware remote access
+          1497 strong
+            1498 text Remote Desk
+          1500 text Open consent-aware remote access
+        1501 link Monitoring Review monitored services
+          1502 strong
+            1503 text Monitoring
+          1505 text Review monitored services
+        1506 link Maintenance View scheduled work
+          1507 strong
+            1508 text Maintenance
+          1510 text View scheduled work
+      1511 generic
+        1512 sectionheader
+          1513 heading Recent activity
+          1515 link Audit log
+        1517 list
+          1518 list item
+            1519 strong
+              1520 text osvia technologies
+            1521 text  
+            1522 text started a remote session
+            1523 text  · osvia technologies
+            1525 text 4 minutes ago
+          1526 list item
+            1527 strong
+              1528 text osvia technologies
+            1529 text  
+            1530 text started a remote session
+            1531 text  · osvia technologies
+            1533 text 4 minutes ago
+          1534 list item
+            1535 strong
+              1536 text osvia technologies
+            1537 text  
+            1538 text signed in
+            1540 text 11 minutes ago
+          1541 list item
+            1542 strong
+              1543 text System
+            1544 text  
+            1545 text mfa global reset
+            1547 text 11 minutes ago
+          1548 list item
+            1549 strong
+              1550 text osvia technologies
+            1551 text  
+            1552 text entered a wrong two-factor code
+            1554 text 14 minutes ago
+          1555 list item
+            1556 strong
+              1557 text osvia technologies
+            1558 text  
+            1559 text entered a wrong two-factor code
+            1561 text 29 minutes ago
+          1562 list item
+            1563 strong
+              1564 text osvia technologies
+            1565 text  
+            1566 text had a failed sign-in
+            1568 text 30 minutes ago
+          1569 list item
+            1570 strong
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-F6UaVo\\OSVIA Business Care.png","mimeType":"image/png"}

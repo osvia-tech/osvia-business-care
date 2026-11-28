@@ -11,6 +11,7 @@ export async function startServer(services = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "osvia-test-"));
   process.env.DATA_DIR = dataDir;
   const db = openDatabase(":memory:");
+  db.prepare("INSERT INTO settings (key, value) VALUES ('staff_mfa_required', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
   const server = createApp(db, services);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;

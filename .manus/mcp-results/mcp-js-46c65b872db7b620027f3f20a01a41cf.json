@@ -1,0 +1,236 @@
+{"capture":{"captureId":"capture_808b84f0-adfc-405c-b075-f11258570ffd","coordinateSpace":"css-pixel","height":587,"mimeType":"image/png","mode":"viewport","width":505}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/#/dashboard".
+42 AXWebArea OSVIA Business Care
+  43 generic
+    44 link Skip to content
+    46 complementary
+      47 link OSVIA TECH BUSINESS CARE
+        48 image OSVIA TECH
+        49 text BUSINESS CARE
+      50 navigation Main
+        51 link Dashboard
+        53 link Tickets
+        55 link Organizations
+        57 link Devices
+        59 link Map
+        61 link Remote desk
+        63 link Maintenance
+        65 link Monitoring
+        67 link Incidents
+        69 link Billing
+        71 link Reports
+        73 link OSVIA team
+        75 link Audit log
+        77 link Settings
+      79 link OT osvia technologies Super administrator
+        80 text OT
+        81 strong
+          82 text osvia technologies
+        84 text Super administrator
+      85 button Sign out
+    87 element
+    88 banner
+      89 button Open menu
+      91 text OSVIA TECHNOLOGIES
+      92 button Search or jump to a page (Ctrl+K)
+      94 text LIVE
+      95 button Switch theme, Description: Switch light or dark theme
+      96 link Notifications, Description: Notifications
+        97 text 99+
+      98 link Account, Description: Account
+    99 main
+      100 paragraph
+        101 text SATURDAY, 28 NOVEMBER 2026
+      102 heading Good morning, osvia
+      104 paragraph
+        105 text Here is what needs you across OSVIA Business Care today.
+      106 button Refresh
+      108 button New ticket
+      110 region Needs attention
+        111 heading NEEDS ATTENTION
+        113 link 1 Overdue invoices
+          114 text 1
+          115 text Overdue invoices
+      116 generic
+        117 sectionheader
+          118 heading Before it fails
+        120 list
+          121 list item
+            122 link Overdue Invoice INV-2026-0002 osvia technologies
+              123 text Overdue
+              124 strong
+                125 text Invoice INV-2026-0002
+              126 text osvia technologies
+          127 list item
+            128 link Overdue osvia technologies renewal Subscription renewal
+              129 text Overdue
+              130 strong
+                131 text osvia technologies renewal
+              132 text Subscription renewal
+      133 generic
+        134 sectionheader
+          135 heading Check a computer or website
+        137 paragraph
+          138 text The check walks the real path: name, reach, door, certificate, then the page. A certificate inside 14 days is a watch, not a surprise later.
+        139 form
+          140 text field Computer or website to check
+          141 button Check
+      143 link Open tickets 1 0 unassigned · 0 urgent
+        144 text Open tickets
+        146 text 1
+        148 text 0 unassigned · 0 urgent
+      149 link Assigned to me 1 Nothing due in the next 2 hours
+        150 text Assigned to me
+        152 text 1
+        154 text Nothing due in the next 2 hours
+      155 link Devices online 2 / 3 67% 0 offline · 1 not checked
+        156 text Devices online
+        158 text 2 / 3
+        159 image 67%
+        161 text 0 offline · 1 not checked
+      162 link On the map 1 MeshCentral GPS or public IP
+        163 text On the map
+        165 text 1
+        167 text MeshCentral GPS or public IP
+      168 link Remote ready 1 Consented MeshCentral agents
+        169 text Remote ready
+        171 text 1
+        173 text Consented MeshCentral agents
+      174 link Monitors up 4 / 4 100% 0 down · 0 stale
+        175 text Monitors up
+        177 text 4 / 4
+        178 image 100%
+        180 text 0 down · 0 stale
+      181 link Verified this month UGX 0 UGX 0 waiting for verification
+        182 text Verified this month
+        184 text UGX 0
+        186 text UGX 0 waiting for verification
+      187 generic
+        188 sectionheader
+          189 heading Ticket activity · last 14 days
+        191 text Opened (0)
+        192 text Resolved (0)
+        193 image Last 14 days: 0 tickets opened, 0 resolved
+          195 text 15 Nov
+          196 generic, Description: 16 Nov: 0 opened, 0 resolved
+          198 text 17 Nov
+          199 generic, Description: 18 Nov: 0 opened, 0 resolved
+          201 text 19 Nov
+          202 generic, Description: 20 Nov: 0 opened, 0 resolved
+          204 text 21 Nov
+          205 generic, Description: 22 Nov: 0 opened, 0 resolved
+          207 text 23 Nov
+          208 generic, Description: 24 Nov: 0 opened, 0 resolved
+          210 text 25 Nov
+          211 generic, Description: 26 Nov: 0 opened, 0 resolved
+          213 text 27 Nov
+          215 text 28 Nov
+      216 generic
+        217 sectionheader
+          218 heading Open work
+        220 heading By status
+        222 text 1 active
+        223 generic, Description: Open: 1
+        224 list
+          225 list item
+            226 text New
+            227 strong
+              228 text 0
+          229 list item
+            230 text Open
+            231 strong
+              232 text 1
+          233 list item
+            234 text In progress
+            235 strong
+              236 text 0
+          237 list item
+            238 text Waiting on customer
+            239 strong
+              240 text 0
+        241 heading By priority
+        243 text 1 active
+        244 generic, Description: Low: 1
+        245 list
+          246 list item
+            247 text Urgent
+            248 strong
+              249 text 0
+          250 list item
+            251 text High
+            252 strong
+              253 text 0
+          254 list item
+            255 text Normal
+            256 strong
+              257 text 0
+          258 list item
+            259 text Low
+            260 strong
+              261 text 1
+      262 generic
+        263 sectionheader
+          264 heading Devices right now
+          266 link Map
+          268 link All devices
+        270 link pc1 Unknown osvia technologies Not checked yet
+          271 strong
+            272 text pc1
+          273 text Unknown
+          275 text osvia technologies
+          277 text Not checked yet
+        278 link OSVIA-HOME-SERVER Online osvia technologies Checked this minute On the map
+          279 strong
+            280 text OSVIA-HOME-SERVER
+          281 text Online
+          283 text osvia technologies
+          285 text Checked this minute
+          287 text On the map
+        288 link linux ser1 Online osvia technologies Checked this minute
+          289 strong
+            290 text linux ser1
+          291 text Online
+          293 text osvia technologies
+          295 text Checked this minute
+      296 generic
+        297 sectionheader
+          298 heading Live map
+          300 link Open map
+        302 Iframe Google Map of OSVIA-HOME-SERVER
+        303 strong
+          304 text OSVIA-HOME-SERVER
+        306 text On-site
+        307 link Open in Google Maps
+        309 link All devices
+        311 list
+          312 list item
+            313 link OSVIA-HOME-SERVER
+            315 text Online
+            316 link Google Maps
+      318 generic
+        319 sectionheader
+          320 heading Status changes
+        322 list
+          323 list item
+            324 link linux ser1 came online · osvia technologies
+              325 strong
+                326 text linux ser1
+              327 text  came online
+              328 text  · osvia technologies
+            330 text 1 hour ago
+          331 list item
+            332 link OSVIA-HOME-SERVER came online · osvia technologies
+              333 strong
+                334 text OSVIA-HOME-SERVER
+              335 text  came online
+              336 text  · osvia technologies
+            338 text 40 days ago
+          339 list item
+            340 link OSVIA-HOME-SERVER went offline · osvia technologies
+              341 strong
+                342 text OSVIA-HOME-SERVER
+              343 text  went offline
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-yrYVYG\\OSVIA Business Care.png","mimeType":"image/png"}

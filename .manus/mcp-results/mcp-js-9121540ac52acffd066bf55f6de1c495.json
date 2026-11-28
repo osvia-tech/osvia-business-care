@@ -1,0 +1,604 @@
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/".
+4439 AXWebArea OSVIA Business Care
+  4440 generic
+    4441 link Skip to content
+    4443 complementary
+      4444 link OSVIA TECHNOLOGIES Kampala, Uganda Connecting the Future, One Network at a Time
+        4445 strong
+          4446 text OSVIA TECHNOLOGIES
+        4448 text Kampala, Uganda
+        4449 emphasis
+          4450 text Connecting the Future,
+          4451 LineBreak  
+          4452 text One Network at a Time
+      4453 navigation Main
+        4454 link Dashboard
+        4457 text OPERATIONS
+        4458 link Devices & Assets
+        4460 link Network Discovery
+        4462 link Monitoring
+        4464 link Tickets & Incidents
+        4466 link Incidents
+        4468 link Maintenance
+        4470 link Remote Support
+        4473 text BUSINESS
+        4474 link Organizations
+        4476 link Services & Plans
+        4478 link Billing & Payments
+        4480 link Reports & Analytics
+        4483 text ADMINISTRATION
+        4484 link Admin Console
+        4486 link Security & Access
+        4488 link System Health
+        4490 link Audit Log
+        4492 link Settings
+      4494 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        4495 strong
+          4496 text OSVIA SYSTEMS CARE
+        4498 text Professional IT support for a smarter, more secure business
+        4499 text Remote Support
+      4500 link OT osvia technologies Super administrator
+        4501 text OT
+        4502 strong
+          4503 text osvia technologies
+        4505 text Super administrator
+      4506 button Sign out
+    4508 banner
+      4509 button Open menu
+      4510 button Search devices, tickets, users, or anything (Ctrl+K)
+      4512 text System Online
+      4513 button Switch theme, Description: Switch light or dark theme
+      4514 link Notifications, Description: Notifications
+        4515 text 99+
+      4516 link System settings, Description: System settings
+      4517 link OT, Description: Open account
+    4519 main
+      4520 generic
+        4521 generic
+          4522 paragraph
+            4523 text OSVIA BUSINESS CARE
+          4524 heading Good afternoon, osvia technologies!
+          4526 paragraph
+            4527 text Live overview of managed devices, support tickets, service checks and business operations.
+        4528 generic
+          4529 strong
+            4530 text Sat, Nov 28, 2026
+          4531 text 12:09 PM
+          4532 button Refresh live dashboard
+      4533 link Total devices 3 1 with a reported position
+        4534 text Total devices
+        4536 text 3
+        4538 text 1 with a reported position
+      4539 link Online 2 67% 67% of managed devices
+        4540 text Online
+        4542 text 2
+        4543 image 67%
+        4545 text 67% of managed devices
+      4546 link Offline 0 1 not checked
+        4547 text Offline
+        4549 text 0
+        4551 text 1 not checked
+      4552 link Open tickets 1 0 unassigned · 0 urgent
+        4553 text Open tickets
+        4555 text 1
+        4557 text 0 unassigned · 0 urgent
+      4558 link Revenue (UGX) UGX 0 UGX 0 pending verification
+        4559 text Revenue (UGX)
+        4561 text UGX 0
+        4563 text UGX 0 pending verification
+      4564 link System health 83% 83% 5 of 6 tracked services healthy
+        4565 text System health
+        4567 text 83%
+        4568 image 83%
+        4570 text 5 of 6 tracked services healthy
+      4571 generic
+        4572 sectionheader
+          4573 heading Analytics Overview
+          4575 text Last 14 days
+        4576 text Opened (0)
+        4577 text Resolved (0)
+        4578 image Last 14 days: 0 tickets opened, 0 resolved
+          4580 text 0
+          4582 text 0
+          4584 text 1
+          4586 text 1
+          4588 text 1
+          4589 graphics-symbol 2026-11-15: 0 opened
+          4590 graphics-symbol 2026-11-16: 0 opened
+          4591 graphics-symbol 2026-11-17: 0 opened
+          4592 graphics-symbol 2026-11-18: 0 opened
+          4593 graphics-symbol 2026-11-19: 0 opened
+          4594 graphics-symbol 2026-11-20: 0 opened
+          4595 graphics-symbol 2026-11-21: 0 opened
+          4596 graphics-symbol 2026-11-22: 0 opened
+          4597 graphics-symbol 2026-11-23: 0 opened
+          4598 graphics-symbol 2026-11-24: 0 opened
+          4599 graphics-symbol 2026-11-25: 0 opened
+          4600 graphics-symbol 2026-11-26: 0 opened
+          4601 graphics-symbol 2026-11-27: 0 opened
+          4602 graphics-symbol 2026-11-28: 0 opened
+          4603 graphics-symbol 2026-11-15: 0 resolved
+          4604 graphics-symbol 2026-11-16: 0 resolved
+          4605 graphics-symbol 2026-11-17: 0 resolved
+          4606 graphics-symbol 2026-11-18: 0 resolved
+          4607 graphics-symbol 2026-11-19: 0 resolved
+          4608 graphics-symbol 2026-11-20: 0 resolved
+          4609 graphics-symbol 2026-11-21: 0 resolved
+          4610 graphics-symbol 2026-11-22: 0 resolved
+          4611 graphics-symbol 2026-11-23: 0 resolved
+          4612 graphics-symbol 2026-11-24: 0 resolved
+          4613 graphics-symbol 2026-11-25: 0 resolved
+          4614 graphics-symbol 2026-11-26: 0 resolved
+          4615 graphics-symbol 2026-11-27: 0 resolved
+          4616 graphics-symbol 2026-11-28: 0 resolved
+          4618 text 15 Nov
+          4620 text 17 Nov
+          4622 text 19 Nov
+          4624 text 21 Nov
+          4626 text 23 Nov
+          4628 text 25 Nov
+          4630 text 27 Nov
+          4632 text 28 Nov
+      4633 generic
+        4634 sectionheader
+          4635 heading System Health
+          4637 link View details
+        4639 image 83% of tracked services are healthy
+          4640 strong
+            4641 text 83%
+          4643 text healthy
+        4644 strong
+          4645 text 5 of 6 tracked services healthy
+        4647 text A service may need configuration or attention.
+        4648 list
+          4649 list item
+            4650 strong
+              4651 text Backups
+            4652 text Healthy
+          4653 list item
+            4654 strong
+              4655 text Device checks
+            4656 text Healthy
+          4657 list item
+            4658 strong
+              4659 text MeshCentral
+            4660 text Healthy
+          4661 list item
+            4662 strong
+              4663 text Monitoring checks
+            4664 text Healthy
+      4665 generic
+        4666 sectionheader
+          4667 heading Quick Actions
+        4669 link Register device Open asset inventory
+          4670 strong
+            4671 text Register device
+          4673 text Open asset inventory
+        4674 button Create ticket Start a support request
+          4675 strong
+            4676 text Create ticket
+          4678 text Start a support request
+        4679 link Discover devices Open network map
+          4680 strong
+            4681 text Discover devices
+          4683 text Open network map
+        4684 button Run diagnostics Test an authorized host
+          4685 strong
+            4686 text Run diagnostics
+          4688 text Test an authorized host
+        4689 link Schedule maintenance Plan preventive work
+          4690 strong
+            4691 text Schedule maintenance
+          4693 text Plan preventive work
+        4694 button Run backup Create a server backup
+          4695 strong
+            4696 text Run backup
+          4698 text Create a server backup
+      4699 generic
+        4700 sectionheader
+          4701 heading Recent Activities
+          4703 link View audit log
+        4705 list
+          4706 list item
+            4707 strong
+              4708 text osvia technologies
+            4709 text  
+            4710 text started a remote session
+            4711 text  · osvia technologies
+            4713 text 23 minutes ago
+          4714 list item
+            4715 strong
+              4716 text osvia technologies
+            4717 text  
+            4718 text started a remote session
+            4719 text  · osvia technologies
+            4721 text 23 minutes ago
+          4722 list item
+            4723 strong
+              4724 text osvia technologies
+            4725 text  
+            4726 text signed in
+            4728 text 29 minutes ago
+          4729 list item
+            4730 strong
+              4731 text System
+            4732 text  
+            4733 text mfa global reset
+            4735 text 30 minutes ago
+          4736 list item
+            4737 strong
+              4738 text osvia technologies
+            4739 text  
+            4740 text entered a wrong two-factor code
+            4742 text 32 minutes ago
+          4743 list item
+            4744 strong
+              4745 text osvia technologies
+            4746 text  
+            4747 text entered a wrong two-factor code
+            4749 text 47 minutes ago
+          4750 list item
+            4751 strong
+              4752 text osvia technologies
+            4753 text  
+            4754 text had a failed sign-in
+            4756 text 48 minutes ago
+          4757 list item
+            4758 strong
+              4759 text osvia technologies
+            4760 text  
+            4761 text checked MeshCentral
+            4763 text 1 hour ago
+      4764 generic
+        4765 sectionheader
+          4766 heading Open Tickets by Priority
+          4768 link View tickets
+        4770 image 1 active tickets by priority
+          4771 strong
+            4772 text 1
+          4774 text active
+        4775 list
+          4776 list item
+            4777 text Urgent
+            4778 strong
+              4779 text 0
+          4780 list item
+            4781 text High
+            4782 strong
+              4783 text 0
+          4784 list item
+            4785 text Normal
+            4786 strong
+              4787 text 0
+          4788 list item
+            4789 text Low
+            4790 strong
+              4791 text 1
+      4792 generic
+        4793 sectionheader
+          4794 heading Server & Network Status
+          4796 link Monitoring
+        4798 list
+          4799 list item
+            4800 strong
+              4801 text Device reachability
+            4803 text 2 online · 0 offline · 1 not checked
+            4804 text Unknown
+          4805 list item
+            4806 strong
+              4807 text Website monitors
+            4809 text 4 up · 0 down · 0 stale
+            4810 text Up
+          4811 list item
+            4812 strong
+              4813 text Device-check service
+            4815 text Checked 1 device(s).
+            4816 text Healthy
+          4817 list item
+            4818 strong
+              4819 text MeshCentral integration
+            4821 text Synchronized 2 organization group(s): 0 new, 1 updated, 0 placed on the map.
+            4822 text Healthy
+        4823 paragraph
+          4824 text Portal-reported checks only. Host CPU, disk, and network-throughput telemetry is not connected.
+      4825 generic
+        4826 sectionheader
+          4827 heading Device Status Changes
+        4829 list
+          4830 list item
+            4831 link linux ser1 came online · osvia technologies
+              4832 strong
+                4833 text linux ser1
+              4834 text  came online
+              4835 text  · osvia technologies
+            4837 text 2 hours ago
+          4838 list item
+            4839 link OSVIA-HOME-SERVER came online · osvia technologies
+              4840 strong
+                4841 text OSVIA-HOME-SERVER
+              4842 text  came online
+              4843 text  · osvia technologies
+            4845 text 40 days ago
+          4846 list item
+            4847 link OSVIA-HOME-SERVER went offline · osvia technologies
+              4848 strong
+                4849 text OSVIA-HOME-SERVER
+              4850 text  went offline
+              4851 text  · osvia technologies
+            4853 text 40 days ago
+          4854 list item
+            4855 link linux ser1 went offline · osvia technologies
+              4856 strong
+                4857 text linux ser1
+              4858 text  went offline
+              4859 text  · osvia technologies
+            4861 text 40 days ago
+      4862 generic
+        4863 sectionheader
+          4864 heading Upcoming Events
+        4866 list
+          4867 list item
+            4868 link Overdue Invoice INV-2026-0002 osvia technologies
+              4869 text Overdue
+              4870 strong
+                4871 text Invoice INV-2026-0002
+              4873 text osvia technologies
+          4874 list item
+            4875 link Overdue osvia technologies renewal Subscription renewal
+              4876 text Overdue
+              4877 strong
+                4878 text osvia technologies renewal
+              4880 text Subscription renewal
+      4881 generic
+        4882 sectionheader
+          4883 heading Device Discovery
+        4885 paragraph
+          4886 text Counts reflect registered portal devices and their latest reported state; discovery does not silently install agents.
+        4887 strong
+          4888 text 3
+        4890 text Managed
+        4891 strong
+          4892 text 2
+        4894 text Online
+        4895 strong
+          4896 text 1
+        4898 text On map
+        4899 strong
+          4900 text 1
+        4902 text Remote ready
+        4903 link Open device map
+      4905 generic
+        4906 sectionheader
+          4907 heading Recent Alerts
+        4909 list
+          4910 list item
+            4911 link Overdue invoices 1 item currently needs attention
+              4912 strong
+                4913 text Overdue invoices
+              4915 text 1 item currently needs attention
+      4916 generic
+        4917 sectionheader
+          4918 heading Secure Remote Support
+        4920 strong
+          4921 text 1 device remote-ready
+        4923 text Availability depends on a fresh agent link and recorded customer consent.
+        4924 list
+          4925 list item
+            4926 text Sessions are recorded with a reason.
+          4927 list item
+            4928 text Customer admins can withdraw consent.
+        4929 link Open Remote Desk
+        4931 link Open Map
+{"capture":{"captureId":"capture_6ca18bbb-4561-470b-b13a-36d11b3674d5","coordinateSpace":"css-pixel","height":587,"mimeType":"image/png","mode":"viewport","width":505}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/".
+4439 AXWebArea OSVIA Business Care
+  4440 generic
+    4441 link Skip to content
+    4443 complementary
+      4444 link OSVIA TECHNOLOGIES Kampala, Uganda Connecting the Future, One Network at a Time
+        4445 strong
+          4446 text OSVIA TECHNOLOGIES
+        4448 text Kampala, Uganda
+        4449 emphasis
+          4450 text Connecting the Future,
+          4451 LineBreak  
+          4452 text One Network at a Time
+      4453 navigation Main
+        4454 link Dashboard
+        4457 text OPERATIONS
+        4458 link Devices & Assets
+        4460 link Network Discovery
+        4462 link Monitoring
+        4464 link Tickets & Incidents
+        4466 link Incidents
+        4468 link Maintenance
+        4470 link Remote Support
+        4473 text BUSINESS
+        4474 link Organizations
+        4476 link Services & Plans
+        4478 link Billing & Payments
+        4480 link Reports & Analytics
+        4483 text ADMINISTRATION
+        4484 link Admin Console
+        4486 link Security & Access
+        4488 link System Health
+        4490 link Audit Log
+        4492 link Settings
+      4494 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        4495 strong
+          4496 text OSVIA SYSTEMS CARE
+        4498 text Professional IT support for a smarter, more secure business
+        4499 text Remote Support
+      4500 link OT osvia technologies Super administrator
+        4501 text OT
+        4502 strong
+          4503 text osvia technologies
+        4505 text Super administrator
+      4506 button Sign out
+    4508 banner
+      4509 button Open menu
+      4510 button Search devices, tickets, users, or anything (Ctrl+K)
+      4512 text System Online
+      4513 button Switch theme, Description: Switch light or dark theme
+      4514 link Notifications, Description: Notifications
+        4515 text 99+
+      4516 link System settings, Description: System settings
+      4517 link OT, Description: Open account
+    4519 main
+      4520 generic
+        4521 generic
+          4522 paragraph
+            4523 text OSVIA BUSINESS CARE
+          4524 heading Good afternoon, osvia technologies!
+          4526 paragraph
+            4527 text Live overview of managed devices, support tickets, service checks and business operations.
+        4528 generic
+          4529 strong
+            4530 text Sat, Nov 28, 2026
+          4531 text 12:09 PM
+          4532 button Refresh live dashboard
+      4533 link Total devices 3 1 with a reported position
+        4534 text Total devices
+        4536 text 3
+        4538 text 1 with a reported position
+      4539 link Online 2 67% 67% of managed devices
+        4540 text Online
+        4542 text 2
+        4543 image 67%
+        4545 text 67% of managed devices
+      4546 link Offline 0 1 not checked
+        4547 text Offline
+        4549 text 0
+        4551 text 1 not checked
+      4552 link Open tickets 1 0 unassigned · 0 urgent
+        4553 text Open tickets
+        4555 text 1
+        4557 text 0 unassigned · 0 urgent
+      4558 link Revenue (UGX) UGX 0 UGX 0 pending verification
+        4559 text Revenue (UGX)
+        4561 text UGX 0
+        4563 text UGX 0 pending verification
+      4564 link System health 83% 83% 5 of 6 tracked services healthy
+        4565 text System health
+        4567 text 83%
+        4568 image 83%
+        4570 text 5 of 6 tracked services healthy
+      4571 generic
+        4572 sectionheader
+          4573 heading Analytics Overview
+          4575 text Last 14 days
+        4576 text Opened (0)
+        4577 text Resolved (0)
+        4578 image Last 14 days: 0 tickets opened, 0 resolved
+          4580 text 0
+          4582 text 0
+          4584 text 1
+          4586 text 1
+          4588 text 1
+          4589 graphics-symbol 2026-11-15: 0 opened
+          4590 graphics-symbol 2026-11-16: 0 opened
+          4591 graphics-symbol 2026-11-17: 0 opened
+          4592 graphics-symbol 2026-11-18: 0 opened
+          4593 graphics-symbol 2026-11-19: 0 opened
+          4594 graphics-symbol 2026-11-20: 0 opened
+          4595 graphics-symbol 2026-11-21: 0 opened
+          4596 graphics-symbol 2026-11-22: 0 opened
+          4597 graphics-symbol 2026-11-23: 0 opened
+          4598 graphics-symbol 2026-11-24: 0 opened
+          4599 graphics-symbol 2026-11-25: 0 opened
+          4600 graphics-symbol 2026-11-26: 0 opened
+          4601 graphics-symbol 2026-11-27: 0 opened
+          4602 graphics-symbol 2026-11-28: 0 opened
+          4603 graphics-symbol 2026-11-15: 0 resolved
+          4604 graphics-symbol 2026-11-16: 0 resolved
+          4605 graphics-symbol 2026-11-17: 0 resolved
+          4606 graphics-symbol 2026-11-18: 0 resolved
+          4607 graphics-symbol 2026-11-19: 0 resolved
+          4608 graphics-symbol 2026-11-20: 0 resolved
+          4609 graphics-symbol 2026-11-21: 0 resolved
+          4610 graphics-symbol 2026-11-22: 0 resolved
+          4611 graphics-symbol 2026-11-23: 0 resolved
+          4612 graphics-symbol 2026-11-24: 0 resolved
+          4613 graphics-symbol 2026-11-25: 0 resolved
+          4614 graphics-symbol 2026-11-26: 0 resolved
+          4615 graphics-symbol 2026-11-27: 0 resolved
+          4616 graphics-symbol 2026-11-28: 0 resolved
+          4618 text 15 Nov
+          4620 text 17 Nov
+          4622 text 19 Nov
+          4624 text 21 Nov
+          4626 text 23 Nov
+          4628 text 25 Nov
+          4630 text 27 Nov
+          4632 text 28 Nov
+      4633 generic
+        4634 sectionheader
+          4635 heading System Health
+          4637 link View details
+        4639 image 83% of tracked services are healthy
+          4640 strong
+            4641 text 83%
+          4643 text healthy
+        4644 strong
+          4645 text 5 of 6 tracked services healthy
+        4647 text A service may need configuration or attention.
+        4648 list
+          4649 list item
+            4650 strong
+              4651 text Backups
+            4652 text Healthy
+          4653 list item
+            4654 strong
+              4655 text Device checks
+            4656 text Healthy
+          4657 list item
+            4658 strong
+              4659 text MeshCentral
+            4660 text Healthy
+          4661 list item
+            4662 strong
+              4663 text Monitoring checks
+            4664 text Healthy
+      4665 generic
+        4666 sectionheader
+          4667 heading Quick Actions
+        4669 link Register device Open asset inventory
+          4670 strong
+            4671 text Register device
+          4673 text Open asset inventory
+        4674 button Create ticket Start a support request
+          4675 strong
+            4676 text Create ticket
+          4678 text Start a support request
+        4679 link Discover devices Open network map
+          4680 strong
+            4681 text Discover devices
+          4683 text Open network map
+        4684 button Run diagnostics Test an authorized host
+          4685 strong
+            4686 text Run diagnostics
+          4688 text Test an authorized host
+        4689 link Schedule maintenance Plan preventive work
+          4690 strong
+            4691 text Schedule maintenance
+          4693 text Plan preventive work
+        4694 button Run backup Create a server backup
+          4695 strong
+            4696 text Run backup
+          4698 text Create a server backup
+      4699 generic
+        4700 sectionheader
+          4701 heading Recent Activities
+          4703 link View audit log
+        4705 list
+          4706 list item
+            4707 strong
+              4708 text osvia technologies
+            4709 text  
+            4710 text started a remote session
+            4711 text  · osvia technologies
+            4713 text 23 minutes ago
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-rsoReT\\OSVIA Business Care.png","mimeType":"image/png"}

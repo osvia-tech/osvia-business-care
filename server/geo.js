@@ -47,7 +47,7 @@ export async function lookupPublicIp(ip, fetchImpl = fetch) {
   return {
     ...parseCoords(data.latitude, data.longitude),
     label: city || `Public IP ${host}`,
-    accuracyM: 25000,
+    accuracyM: null,
     ip: host,
     source: "ip",
   };
@@ -60,7 +60,7 @@ export async function geocodePlace(query, fetchImpl = fetch) {
   const data = await readJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`, fetchImpl);
   const hit = Array.isArray(data) ? data[0] : null;
   if (!hit) throw new HttpError(404, "That place was not found. Try a clearer address.");
-  return { ...parseCoords(hit.lat, hit.lon), label: String(hit.display_name || text).slice(0, 200), accuracyM: 200, source: "manual" };
+  return { ...parseCoords(hit.lat, hit.lon), label: String(hit.display_name || text).slice(0, 200), accuracyM: null, source: "manual" };
 }
 
 function firstNumber(obj, keys) {
@@ -101,8 +101,8 @@ function wrapMeshCoords(coords, node) {
   return {
     ...coords,
     source: "meshcentral",
-    label: "MeshCentral agent GPS",
-    accuracyM: acc && acc > 0 && acc < 50000 ? Math.round(acc) : 50,
+    label: "MeshCentral-reported position",
+    accuracyM: acc && acc > 0 && acc < 50000 ? Math.round(acc) : null,
   };
 }
 

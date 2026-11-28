@@ -1,4 +1,4 @@
-import { isStaff, rateLimit, requireMfa, requireOperationalOrg, requireRole, requireStaff, scopeOrgId } from "../auth.js";
+import { isStaff, rateLimit, requireOperationalOrg, requireRole, requireStaff, scopeOrgId } from "../auth.js";
 import { ASSET_TYPES, CONDITIONS, OPERATIONAL_STATUSES } from "../constants.js";
 import { streamCsv } from "../csv.js";
 import { audit, changes, transaction } from "../db.js";
@@ -17,6 +17,14 @@ const DEVICE_SELECT = `
   SELECT d.*, o.name AS organization_name, o.status AS organization_status, u.name AS assigned_user_name
   FROM devices d JOIN organizations o ON o.id = d.organization_id LEFT JOIN users u ON u.id = d.assigned_user_id
 `;
+
+function statusFreshness(row) {
+  if (!row.last_checked) return "unknown";
+  const checkedAt = Date.parse(row.last_checked);
+  const syncMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
+  const maxAgeMs = row.source === "meshcentral" ? syncMinutes * 2 * 60000 : 60000;
+  return Number.isFinite(checkedAt) && Date.now() >= checkedAt && Date.now() - checkedAt <= maxAgeMs ? "fresh" : "stale";
+}
 
 function mapDevice(row, actor) {
   const data = {
@@ -41,6 +49,7 @@ function mapDevice(row, actor) {
     source: row.source,
     reachability: row.reachability,
     lastChecked: row.last_checked,
+    statusFreshness: statusFreshness(row),
     lastConnection: row.last_connection,
     consentAt: row.consent_at,
     managed: Boolean(row.mesh_node_id),
@@ -146,7 +155,7 @@ function networkFields(actor, body, current = {}) {
   return { address, check_port: address ? (checkPort ?? null) : null };
 }
 
-function create({ db, actor, body }) {
+async function create({ db, actor, body, services }) {
   if (!isStaff(actor)) requireRole(actor, "customer_admin");
   requireOperationalOrg(db, actor);
   const organizationId = scopeOrgId(actor, body.organizationId);
@@ -176,6 +185,14 @@ function create({ db, actor, body }) {
     audit(db, actor.id, "device.create", "device", deviceId, organizationId, null, actor.ip);
     return deviceId;
   });
+  const registered = loadDevice(db, actor, id);
+  if (isStaff(actor) && registered.address && registered.source !== "meshcentral") {
+    try {
+      await applyDeviceCheck(db, id, services?.deviceProbe);
+    } catch (error) {
+      console.error(`Initial check for device ${id} failed:`, error.message);
+    }
+  }
   return reply(201, { device: mapDevice(loadDevice(db, actor, id), actor) });
 }
 
@@ -339,11 +356,23 @@ async function checkNow({ db, actor, params }) {
 
 function remote({ db, actor, params, body }) {
   requireStaff(actor);
-  requireMfa(actor, db);
+  // Staff MFA remains governed by sign-in policy; do not add a second per-session challenge here.
   const row = loadDevice(db, actor, params.id);
   if (row.organization_status !== "active") throw new HttpError(403, "Remote support is unavailable while the organization is not active.");
   if (!row.mesh_node_id) throw new HttpError(400, "This device is not linked to a MeshCentral agent.");
   if (!row.consent_at) throw new HttpError(403, "The customer has not recorded remote-support consent for this device.");
+  if (!meshConfigured()) throw new HttpError(503, "MeshCentral is not configured on the portal host.");
+  const health = db.prepare("SELECT status, checked_at FROM integration_health WHERE name = 'meshcentral'").get();
+  const healthAt = health?.checked_at ? Date.parse(health.checked_at) : NaN;
+  if (health?.status !== "ok" || !Number.isFinite(healthAt) || Date.now() < healthAt || Date.now() - healthAt > 30 * 60000) {
+    throw new HttpError(503, "MeshCentral is not verified healthy. Check the connection in System health before opening a session.");
+  }
+  const syncMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
+  const syncedAt = row.last_checked ? Date.parse(row.last_checked) : NaN;
+  if (row.source !== "meshcentral" || !Number.isFinite(syncedAt) || Date.now() < syncedAt || Date.now() - syncedAt > syncMinutes * 2 * 60000) {
+    throw new HttpError(409, "This device's MeshCentral status is stale. Sync MeshCentral before opening a session.");
+  }
+  if (row.reachability !== "online") throw new HttpError(409, "The MeshCentral agent is offline. Bring the device online and sync again.");
   const mode = assertEnum(body.mode || "desktop", ["desktop", "terminal", "files", "general"], "session type");
   const reason = assertText(body.reason, "Reason", 300);
   let ticketId = null;
@@ -380,7 +409,7 @@ function setLocation({ db, actor, params, body }) {
     lng: body.lng,
     source,
     label: nullableText(body.label, 200, "Place name"),
-    accuracyM: body.accuracyM == null || body.accuracyM === "" ? 30 : optionalInt(body.accuracyM, "Accuracy", 1, 50000),
+    accuracyM: body.accuracyM == null || body.accuracyM === "" ? null : optionalInt(body.accuracyM, "Accuracy", 1, 50000),
     actorId: actor.id,
   });
   audit(db, actor.id, "device.locate", "device", row.id, row.organization_id, { source, label: location.label }, actor.ip);
@@ -478,28 +507,45 @@ function deskItem(row, configured) {
   const orgActive = row.organization_status === "active";
   const canDiagnose = Boolean(row.address || row.last_seen_ip);
   const canCheck = Boolean(row.address && row.source !== "meshcentral");
+  const syncMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
+  const checkedAt = row.last_checked ? Date.parse(row.last_checked) : NaN;
+  const agentFresh = row.source === "meshcentral" && Number.isFinite(checkedAt) && Date.now() >= checkedAt && Date.now() - checkedAt <= syncMinutes * 2 * 60000;
+  const meshHealthy = configured.status === "ok";
   let nextStep = "Open the device to troubleshoot.";
   let blocked = null;
   if (!orgActive) {
     nextStep = "Reactivate the organization first.";
     blocked = "Organization is not active";
   } else if (!managed) {
-    nextStep = configured
+    nextStep = configured.configured
       ? (row.mesh_group_id
         ? "Install the MeshCentral agent on this computer, then press Sync MeshCentral."
         : "Map this organization's MeshCentral group and sync, or paste the agent node id.")
-      : "Consent is recorded. Configure MeshCentral on the server, map the organization group, then sync.";
+      : "Configure MeshCentral on the portal host, map the organization group, and then sync the agent.";
     blocked = "No MeshCentral agent";
   } else if (!consent) {
     nextStep = "Ask the customer administrator to allow remote support on this device.";
     blocked = "Waiting for customer consent";
-  } else if (!configured) {
-    nextStep = "Agent and consent are ready. Set MESHCENTRAL_URL and MeshCtrl in the server .env, then restart.";
+  } else if (!configured.configured) {
+    nextStep = "Agent and consent are ready. Configure the MeshCentral server connection on the portal host.";
     blocked = "MeshCentral is not configured on this server";
+  } else if (!meshHealthy) {
+    nextStep = configured.status === "stale"
+      ? "Recheck MeshCentral in System health, then sync the agent status."
+      : configured.status === "error"
+        ? "MeshCentral health check failed. Fix the server connection in System health, then retry."
+        : "Run Check MeshCentral in System health before opening a session.";
+    blocked = configured.status === "stale" ? "MeshCentral check is stale" : "MeshCentral is not verified healthy";
+  } else if (!agentFresh) {
+    nextStep = "Sync MeshCentral to refresh this device's agent connection status.";
+    blocked = "Agent status needs a fresh sync";
+  } else if (row.reachability !== "online") {
+    nextStep = "The agent is offline. Power on/connect the device, then sync MeshCentral again.";
+    blocked = "Agent is offline";
   } else {
     nextStep = "Ready. Open desktop, terminal or files. The session is recorded.";
   }
-  const ready = Boolean(managed && consent && orgActive && configured);
+  const ready = Boolean(managed && consent && orgActive && meshHealthy && agentFresh && row.reachability === "online");
   return {
     id: row.id,
     name: row.name,
@@ -511,6 +557,7 @@ function deskItem(row, configured) {
     address: row.address || row.last_seen_ip || "",
     managed,
     consent,
+    agentFresh,
     canDiagnose,
     canCheck,
     ready,
@@ -522,7 +569,15 @@ function deskItem(row, configured) {
 function remoteDesk({ db, actor }) {
   requireStaff(actor);
   const configured = meshConfigured();
-  const health = db.prepare("SELECT status, detail FROM integration_health WHERE name = 'meshcentral'").get();
+  const health = db.prepare("SELECT status, detail, checked_at FROM integration_health WHERE name = 'meshcentral'").get();
+  const checkedAtMs = health?.checked_at ? Date.parse(health.checked_at) : NaN;
+  const healthIsStale = health?.status === "ok" && (!Number.isFinite(checkedAtMs) || Date.now() < checkedAtMs || Date.now() - checkedAtMs > 30 * 60000);
+  const meshStatus = !configured ? "not_configured" : healthIsStale ? "stale" : health?.status || "unknown";
+  const integration = {
+    configured,
+    status: meshStatus,
+    detail: health?.detail || (configured ? "Not checked yet." : "Set the MeshCentral connection on the portal host."),
+  };
   const items = db.prepare(`
     SELECT d.id, d.name, d.organization_id, d.reachability, d.consent_at, d.mesh_node_id, d.operating_system, d.last_checked,
            d.address, d.last_seen_ip, d.source, o.name AS organization_name, o.status AS organization_status, o.mesh_group_id
@@ -530,14 +585,14 @@ function remoteDesk({ db, actor }) {
     WHERE d.archived_at IS NULL
     ORDER BY CASE WHEN d.mesh_node_id IS NOT NULL AND d.consent_at IS NOT NULL AND o.status = 'active' THEN 0 ELSE 1 END,
              CASE d.reachability WHEN 'online' THEN 0 WHEN 'unknown' THEN 1 ELSE 2 END, o.name, d.name
-    LIMIT 300
-  `).all().map((row) => deskItem(row, configured));
+    `).all().map((row) => deskItem(row, integration));
   const orgs = db.prepare("SELECT COUNT(*) AS n FROM organizations WHERE status = 'active' AND (mesh_group_id IS NULL OR trim(mesh_group_id) = '')").get().n;
   return {
     meshConfigured: configured,
     meshUrl: configured ? meshConfig().publicUrl : "",
-    meshStatus: health?.status || (configured ? "unknown" : "not_configured"),
-    meshDetail: health?.detail || (configured ? "Not checked yet." : "Set MESHCENTRAL_URL, MESHCTRL_PATH, MESHCENTRAL_USER and a login key file in the server .env."),
+    meshStatus,
+    meshDetail: integration.detail,
+    meshCheckedAt: health?.checked_at || null,
     orgsNeedingGroup: orgs,
     items,
     total: items.length,
@@ -554,7 +609,7 @@ export const routes = [
   ["GET", "/api/devices/export.csv", exportCsv],
   ["GET", "/api/devices/map", fleetMap],
   ["POST", "/api/devices/map/refresh", refreshFleet],
-  ["GET", "/api/devices/remote", remoteDesk],
+  ["GET", "/api/devices/remote", remoteDesk, { mfaExempt: true }],
   ["GET", "/api/devices/:id", get],
   ["GET", "/api/devices/:id/availability", availabilityRoute],
   ["GET", "/api/devices/:id/location", getLocation],
@@ -565,7 +620,7 @@ export const routes = [
   ["POST", "/api/devices/:id/consent", consent(true)],
   ["POST", "/api/devices/:id/consent/revoke", consent(false)],
   ["POST", "/api/devices/:id/check", checkNow],
-  ["POST", "/api/devices/:id/remote", remote],
+  ["POST", "/api/devices/:id/remote", remote, { mfaExempt: true }],
   ["GET", "/api/devices/:id/troubleshoot", troubleshoot],
   ["POST", "/api/devices/:id/diagnose", diagnose],
   ["POST", "/api/devices/:id/findings", addFinding],

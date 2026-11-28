@@ -29,7 +29,7 @@ describe("authentication", () => {
     assert.match(res.data.error, /Email or password/);
   });
 
-  test("staff must enroll MFA before staff tools work", async () => {
+  test("when staff MFA is required, ordinary tools enforce enrollment but Remote Desk is exempt", async () => {
     const res = await ctx.admin.post("/api/invitations", { role: "technician", email: "new-tech@osvia.test" });
     const fresh = new Client(env.base);
     await fresh.post("/api/invitations/accept", { token: res.data.link.split("/#/invite/")[1], name: "New Tech", password: PASSWORD });
@@ -39,6 +39,25 @@ describe("authentication", () => {
     const me = await fresh.get("/api/me");
     assert.equal(me.status, 200);
     assert.equal(me.data.mustEnrollMfa, true);
+    const device = (await ctx.custA.post("/api/devices", { name: "Remote desk MFA exception PC" })).data.device;
+    assert.equal((await ctx.custA.post(`/api/devices/${device.id}/consent`, { confirm: true })).status, 200);
+    const meshKeys = ["MESHCENTRAL_URL", "MESHCTRL_PATH", "MESHCENTRAL_USER", "MESHCENTRAL_LOGINKEY_FILE"];
+    const previous = Object.fromEntries(meshKeys.map((key) => [key, process.env[key]]));
+    Object.assign(process.env, { MESHCENTRAL_URL: "https://mesh.example.test", MESHCTRL_PATH: "meshctrl.js", MESHCENTRAL_USER: "service-user", MESHCENTRAL_LOGINKEY_FILE: "test-key.txt" });
+    const freshAt = new Date().toISOString();
+    env.db.prepare("UPDATE devices SET mesh_node_id = 'node//mfa-exception', source = 'meshcentral', reachability = 'online', last_checked = ?, mesh_synced_at = ? WHERE id = ?").run(freshAt, freshAt, device.id);
+    env.db.prepare("INSERT INTO integration_health (name, status, detail, checked_at) VALUES ('meshcentral', 'ok', 'MeshCentral verified healthy.', ?) ON CONFLICT(name) DO UPDATE SET status = excluded.status, detail = excluded.detail, checked_at = excluded.checked_at").run(freshAt);
+    try {
+      assert.equal((await fresh.get("/api/devices/remote")).status, 200);
+      const remote = await fresh.post(`/api/devices/${device.id}/remote`, { reason: "Verify the Remote Desk MFA exception" });
+      assert.equal(remote.status, 200);
+      assert.equal((await fresh.get("/api/dashboard")).status, 403, "ordinary staff tools still require enrollment");
+    } finally {
+      for (const key of meshKeys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
     await fresh.enrollMfa();
     assert.equal((await fresh.get("/api/dashboard")).status, 200);
   });
@@ -55,15 +74,23 @@ describe("authentication", () => {
     assert.equal((await client.get("/api/dashboard")).status, 200);
   });
 
-  test("admin can turn off the extra sign-in check and sign in with password only", async () => {
+  test("staff MFA is optional globally while accounts that opt in keep a login challenge", async () => {
     const off = await ctx.admin.patch("/api/settings", { staff_mfa_required: "0" });
     assert.equal(off.status, 200);
-    const client = new Client(env.base);
-    const first = await client.post("/api/login", { email: "admin@osvia.test", password: PASSWORD });
-    assert.equal(first.status, 200);
-    assert.equal(first.data.mfaRequired, undefined);
-    assert.equal((await client.get("/api/dashboard")).status, 200);
-    const on = await client.patch("/api/settings", { staff_mfa_required: "1" });
+    const optedIn = new Client(env.base);
+    const first = await optedIn.post("/api/login", { email: "admin@osvia.test", password: PASSWORD });
+    assert.equal(first.data.mfaRequired, true, "an account that enabled MFA still gets a challenge");
+    const verified = await optedIn.post("/api/login/mfa", { challenge: first.data.challenge, code: totpCode(ctx.adminSecret) });
+    assert.equal(verified.status, 200);
+    assert.equal((await optedIn.get("/api/dashboard")).status, 200);
+
+    const invite = await ctx.admin.post("/api/invitations", { role: "technician", email: "optional-mfa@osvia.test" });
+    const unenrolled = new Client(env.base);
+    const accepted = await unenrolled.post("/api/invitations/accept", { token: invite.data.link.split("/#/invite/")[1], name: "Optional MFA", password: PASSWORD });
+    assert.equal(accepted.status, 200);
+    assert.equal((await unenrolled.get("/api/dashboard")).status, 200, "an account that did not enable MFA is not forced to enroll");
+
+    const on = await ctx.admin.patch("/api/settings", { staff_mfa_required: "1" });
     assert.equal(on.status, 200);
     const again = await new Client(env.base).post("/api/login", { email: "admin@osvia.test", password: PASSWORD });
     assert.equal(again.data.mfaRequired, true);
@@ -345,7 +372,7 @@ describe("organization suspension", () => {
 });
 
 describe("remote support", () => {
-  test("requires a linked agent, customer consent and MFA, and is recorded", async () => {
+  test("requires a linked agent and customer consent, then records a ready session without an extra MFA check", async () => {
     const device = (await ctx.custA.post("/api/devices", { name: "Accounts PC" })).data.device;
     let res = await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Ticket follow-up" });
     assert.equal(res.status, 400);
@@ -354,19 +381,205 @@ describe("remote support", () => {
     assert.equal(res.status, 403);
     assert.match(res.data.error, /consent/);
     assert.equal((await ctx.custA.post(`/api/devices/${device.id}/consent`, { confirm: true })).status, 200);
-    process.env.MESHCENTRAL_URL = "https://mesh.example.test";
+    Object.assign(process.env, { MESHCENTRAL_URL: "https://mesh.example.test", MESHCTRL_PATH: "meshctrl.js", MESHCENTRAL_USER: "service-user", MESHCENTRAL_LOGINKEY_FILE: "test-key.txt" });
+    const fresh = new Date().toISOString();
+    env.db.prepare("UPDATE devices SET source = 'meshcentral', reachability = 'online', last_checked = ?, mesh_synced_at = ? WHERE id = ?").run(fresh, fresh, device.id);
+    env.db.prepare("INSERT INTO integration_health (name, status, detail, checked_at) VALUES ('meshcentral', 'ok', 'MeshCentral verified healthy.', ?) ON CONFLICT(name) DO UPDATE SET status = excluded.status, detail = excluded.detail, checked_at = excluded.checked_at").run(fresh);
+    const techAccount = (await ctx.tech.get("/api/me")).data;
+    const techId = techAccount.user.id;
+    const originalMfaVerified = techAccount.mfaVerified ? 1 : 0;
+    const setSessionMfa = env.db.prepare("UPDATE sessions SET mfa_verified = ? WHERE user_id = ?");
     try {
+      setSessionMfa.run(0, techId);
       assert.equal((await ctx.tech.post(`/api/devices/${device.id}/remote`, {})).status, 400);
       res = await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Install printer driver", mode: "desktop" });
       assert.equal(res.status, 200);
       assert.equal(res.data.url, "https://mesh.example.test/?gotonode=abc%24def&viewmode=11");
     } finally {
-      delete process.env.MESHCENTRAL_URL;
+      setSessionMfa.run(originalMfaVerified, techId);
+      for (const key of ["MESHCENTRAL_URL", "MESHCTRL_PATH", "MESHCENTRAL_USER", "MESHCENTRAL_LOGINKEY_FILE"]) delete process.env[key];
     }
     const detail = await ctx.custA.get(`/api/devices/${device.id}`);
     assert.equal(detail.data.remoteSessions.length, 1);
-    assert.equal(detail.data.device.meshNodeId, undefined);
-    const notes = await ctx.custA.get("/api/notifications");
-    assert.ok(notes.data.items.some((n) => n.kind === "remote"));
+      assert.equal(detail.data.device.meshNodeId, undefined);
+      const notes = await ctx.custA.get("/api/notifications");
+      assert.ok(notes.data.items.some((n) => n.kind === "remote"));
+    });
+  });
+
+describe("maintenance workflow", () => {
+  function dayOffset(days) {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  }
+
+  test("summary and due filters remain scoped to each organization", async () => {
+    const soon = await ctx.admin.post("/api/maintenance/schedules", {
+      organizationId: ctx.orgA,
+      title: "Pilot security update review",
+      nextDue: dayOffset(3),
+      intervalDays: 30,
+    });
+    const late = await ctx.admin.post("/api/maintenance/schedules", {
+      organizationId: ctx.orgB,
+      title: "Backup restore test",
+      nextDue: dayOffset(-4),
+    });
+    assert.equal(soon.status, 201);
+    assert.equal(late.status, 201);
+
+    const all = await ctx.admin.get("/api/maintenance/summary");
+    assert.equal(all.data.activeSchedules, 2);
+    assert.equal(all.data.overdue, 1);
+    assert.equal(all.data.dueSoon, 1);
+
+    const scoped = await ctx.custB.get(`/api/maintenance/summary?organizationId=${ctx.orgA}`);
+    assert.equal(scoped.data.activeSchedules, 1);
+    assert.equal(scoped.data.overdue, 1);
+    assert.equal(scoped.data.dueSoon, 0);
+
+    const soonList = await ctx.admin.get("/api/maintenance/schedules?due=soon");
+    assert.deepEqual(soonList.data.items.map((item) => item.id), [soon.data.schedule.id]);
+    assert.equal(soonList.data.items[0].dueSoon, true);
+    const lateList = await ctx.admin.get("/api/maintenance/schedules?due=overdue");
+    assert.deepEqual(lateList.data.items.map((item) => item.id), [late.data.schedule.id]);
+    assert.equal(lateList.data.items[0].daysOverdue, 4);
+  });
+
+  test("rejects invalid or future performed dates and records verification honestly", async () => {
+    const invalidDate = await ctx.admin.post("/api/maintenance/schedules", {
+      organizationId: ctx.orgA,
+      title: "Invalid calendar date",
+      nextDue: "2026-02-30",
+    });
+    assert.equal(invalidDate.status, 400);
+
+    const planned = await ctx.admin.post("/api/maintenance/schedules", {
+      organizationId: ctx.orgA,
+      title: "Monthly endpoint care",
+      nextDue: dayOffset(-5),
+      intervalDays: 30,
+    });
+    assert.equal(planned.status, 201);
+
+    const future = await ctx.admin.post(`/api/maintenance/schedules/${planned.data.schedule.id}/complete`, {
+      summary: "Future work must not be logged as complete",
+      performedAt: dayOffset(14),
+      verificationStatus: "verified",
+    });
+    assert.equal(future.status, 400);
+
+    const missingIssue = await ctx.admin.post(`/api/maintenance/schedules/${planned.data.schedule.id}/complete`, {
+      summary: "A check found an issue",
+      verificationStatus: "issue_found",
+    });
+    assert.equal(missingIssue.status, 400);
+
+    const completed = await ctx.admin.post(`/api/maintenance/schedules/${planned.data.schedule.id}/complete`, {
+      summary: "Installed updates and restarted the workstation",
+      verificationStatus: "issue_found",
+      verificationNote: "Post-restart network check still failed.",
+      minutesSpent: 35,
+    });
+    assert.equal(completed.status, 200);
+    assert.equal(completed.data.schedule.active, true);
+    assert.equal(completed.data.schedule.nextDue, dayOffset(25));
+
+    const records = await ctx.custA.get("/api/maintenance/records");
+    const entry = records.data.items.find((item) => item.summary === "Installed updates and restarted the workstation");
+    assert.equal(entry.verificationStatus, "issue_found");
+    assert.equal(entry.verificationNote, "Post-restart network check still failed.");
+    assert.equal(entry.minutesSpent, null, "customers do not receive staff time accounting");
+    const notifications = await ctx.custA.get("/api/notifications");
+    const notice = notifications.data.items.find((item) => item.title === "Maintenance completed: Monthly endpoint care");
+    assert.match(notice.body, /Post-work check: issue found/i);
+    assert.match(notice.body, /network check still failed/i);
+
+    const summary = await ctx.admin.get(`/api/maintenance/summary?organizationId=${ctx.orgA}`);
+    assert.equal(summary.data.completedLast30Days, 1);
+
+    const unchecked = await ctx.tech.post("/api/maintenance/records", {
+      organizationId: ctx.orgA,
+      summary: "Work logged without a post-work check",
+      performedAt: dayOffset(0),
+    });
+    assert.equal(unchecked.status, 201);
+    const refreshedRecords = await ctx.custA.get("/api/maintenance/records");
+    const uncheckedEntry = refreshedRecords.data.items.find((item) => item.summary === "Work logged without a post-work check");
+    assert.equal(uncheckedEntry.verificationStatus, "not_checked");
+
+    const futureRecord = await ctx.tech.post("/api/maintenance/records", {
+      organizationId: ctx.orgA,
+      summary: "Future standalone work",
+      performedAt: dayOffset(14),
+    });
+    assert.equal(futureRecord.status, 400);
+  });
+});
+
+describe("Remote Desk readiness", () => {
+  test("requires a healthy bridge and fresh online MeshCentral agent status, and includes the full fleet", async () => {
+    const keys = ["MESHCENTRAL_URL", "MESHCTRL_PATH", "MESHCENTRAL_USER", "MESHCENTRAL_LOGINKEY_FILE", "MESH_SYNC_MINUTES"];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    Object.assign(process.env, {
+      MESHCENTRAL_URL: "https://mesh.example.test",
+      MESHCTRL_PATH: "meshctrl.js",
+      MESHCENTRAL_USER: "service-user",
+      MESHCENTRAL_LOGINKEY_FILE: "test-key.txt",
+      MESH_SYNC_MINUTES: "1",
+    });
+    try {
+      const device = (await ctx.custA.post("/api/devices", { name: "Remote readiness PC" })).data.device;
+      assert.equal((await ctx.custA.post(`/api/devices/${device.id}/consent`, { confirm: true })).status, 200);
+      const fresh = new Date().toISOString();
+      const addFleetDevice = env.db.prepare("INSERT INTO devices (organization_id, name, created_at) VALUES (?, ?, ?)");
+      for (let index = 0; index < 301; index += 1) addFleetDevice.run(ctx.orgA, `Remote fleet ${index}`, fresh);
+      env.db.prepare("UPDATE devices SET mesh_node_id = 'node//readiness', source = 'meshcentral', management_status = 'agent_installed', reachability = 'online', last_checked = ?, mesh_synced_at = ? WHERE id = ?").run(fresh, fresh, device.id);
+      env.db.prepare("INSERT INTO integration_health (name, status, detail, checked_at) VALUES ('meshcentral', 'ok', 'MeshCentral verified healthy.', ?) ON CONFLICT(name) DO UPDATE SET status = excluded.status, detail = excluded.detail, checked_at = excluded.checked_at").run(fresh);
+
+      let response = await ctx.admin.get("/api/devices/remote");
+      assert.equal(response.status, 200);
+      let item = response.data.items.find((entry) => entry.id === device.id);
+      assert.equal(item.agentFresh, true);
+      assert.equal(item.ready, true);
+      const fullCount = env.db.prepare("SELECT COUNT(*) AS n FROM devices WHERE archived_at IS NULL").get().n;
+      assert.ok(fullCount > 300);
+      assert.equal(response.data.total, fullCount, "Remote Desk count reflects all unarchived devices");
+
+      env.db.prepare("UPDATE integration_health SET status = 'error', detail = 'MeshCentral unavailable.' WHERE name = 'meshcentral'").run();
+      response = await ctx.admin.get("/api/devices/remote");
+      item = response.data.items.find((entry) => entry.id === device.id);
+      assert.equal(item.ready, false);
+      assert.match(item.nextStep, /health check failed/i);
+      assert.equal((await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Verify readiness" })).status, 503);
+
+      env.db.prepare("UPDATE integration_health SET status = 'ok', detail = 'MeshCentral verified healthy.', checked_at = ? WHERE name = 'meshcentral'").run(new Date().toISOString());
+      env.db.prepare("UPDATE devices SET reachability = 'offline', last_checked = ? WHERE id = ?").run(new Date().toISOString(), device.id);
+      response = await ctx.admin.get("/api/devices/remote");
+      item = response.data.items.find((entry) => entry.id === device.id);
+      assert.equal(item.agentFresh, true);
+      assert.equal(item.ready, false);
+      assert.equal(item.blocked, "Agent is offline");
+      assert.equal((await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Verify readiness" })).status, 409);
+
+      env.db.prepare("UPDATE devices SET reachability = 'online', last_checked = ? WHERE id = ?").run(new Date(Date.now() - 121000).toISOString(), device.id);
+      response = await ctx.admin.get("/api/devices/remote");
+      item = response.data.items.find((entry) => entry.id === device.id);
+      assert.equal(item.agentFresh, false);
+      assert.equal(item.ready, false);
+      assert.equal((await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Verify readiness" })).status, 409);
+
+      env.db.prepare("UPDATE devices SET source = 'manual' WHERE id = ?").run(device.id);
+      response = await ctx.admin.get("/api/devices/remote");
+      item = response.data.items.find((entry) => entry.id === device.id);
+      assert.equal(item.agentFresh, false, "manual status timestamps are not treated as MeshCentral agent syncs");
+      assert.equal((await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Verify readiness" })).status, 409);
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
   });
 });

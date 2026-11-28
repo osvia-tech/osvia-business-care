@@ -1,0 +1,613 @@
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/".
+3238 AXWebArea OSVIA Business Care
+  3239 generic
+    3240 link Skip to content
+    3242 complementary
+      3243 link OSVIA TECHNOLOGIES Kampala, Uganda Connecting the Future, One Network at a Time
+        3244 strong
+          3245 text OSVIA TECHNOLOGIES
+        3247 text Kampala, Uganda
+        3248 emphasis
+          3249 text Connecting the Future,
+          3250 LineBreak  
+          3251 text One Network at a Time
+      3252 navigation Main
+        3253 link Dashboard
+        3256 text OPERATIONS
+        3257 link Devices & Assets
+        3259 link Network Discovery
+        3261 link Monitoring
+        3263 link Tickets & Incidents
+        3265 link Incidents
+        3267 link Maintenance
+        3269 link Remote Support
+        3272 text BUSINESS
+        3273 link Organizations
+        3275 link Services & Plans
+        3277 link Billing & Payments
+        3279 link Reports & Analytics
+        3282 text ADMINISTRATION
+        3283 link Admin Console
+        3285 link Security & Access
+        3287 link System Health
+        3289 link Audit Log
+        3291 link Settings
+      3293 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        3294 strong
+          3295 text OSVIA SYSTEMS CARE
+        3297 text Professional IT support for a smarter, more secure business
+        3298 text Remote Support
+      3299 link OT osvia technologies Super administrator
+        3300 text OT
+        3301 strong
+          3302 text osvia technologies
+        3304 text Super administrator
+      3305 button Sign out
+    3307 banner
+      3308 button Open menu
+      3309 button Search devices, tickets, users, or anything (Ctrl+K)
+      3311 text Connecting
+      3312 button Switch theme, Description: Switch light or dark theme
+      3313 link Notifications, Description: Notifications
+      3314 link System settings, Description: System settings
+      3315 link OT, Description: Open account
+    3317 main
+      3318 generic
+      3319 link Total devices 3 1 with a reported position
+      3320 link Online 2 67% 67% of managed devices
+      3321 link Offline 0 1 not checked
+      3322 link Open tickets 1 0 unassigned · 0 urgent
+      3323 link Revenue (UGX) UGX 0 UGX 0 pending verification
+      3324 link System health 83% 83% 5 of 6 tracked services healthy
+      3325 generic
+      3326 generic
+      3327 generic
+      3328 generic
+      3329 generic
+      3330 generic
+      3331 generic
+      3332 generic
+      3333 generic
+      3334 generic
+      3335 generic
+        3336 generic
+        3337 generic
+        3338 text Total devices
+        3341 text Online
+        3343 image 67%
+        3345 text Offline
+        3348 text Open tickets
+        3351 text Revenue (UGX)
+        3354 text System health
+        3356 image 83%
+        3358 sectionheader
+        3359 text Opened (0)
+        3360 text Resolved (0)
+        3361 image Last 14 days: 0 tickets opened, 0 resolved
+        3362 sectionheader
+        3363 image 83% of tracked services are healthy
+        3364 strong
+        3366 list
+        3367 sectionheader
+        3368 link Register device Open asset inventory
+        3369 button Create ticket Start a support request
+        3370 link Discover devices Open network map
+        3371 button Run diagnostics Test an authorized host
+        3372 link Schedule maintenance Plan preventive work
+        3373 button Run backup Create a server backup
+        3374 link Generate report Open operational reports
+        3375 link Manage settings System and portal setup
+        3376 link Add user Manage OSVIA team access
+        3377 sectionheader
+        3378 list
+        3379 sectionheader
+        3380 image 1 active tickets by priority
+        3381 list
+        3382 sectionheader
+        3383 list
+        3384 paragraph
+        3385 sectionheader
+        3386 list
+        3387 sectionheader
+        3388 list
+        3389 sectionheader
+        3390 paragraph
+        3391 strong
+        3393 strong
+        3395 strong
+        3397 strong
+        3399 link Open device map
+        3400 sectionheader
+        3401 list
+        3402 sectionheader
+        3403 strong
+        3405 list
+        3406 link Open Remote Desk
+        3407 link Open Map
+          3408 paragraph
+          3409 heading Good afternoon, osvia technologies!
+          3410 paragraph
+          3411 strong
+          3412 text 12:07 PM
+          3413 button Refresh live dashboard
+        3414 text 3
+        3415 text 1 with a reported position
+        3416 text 2
+        3417 text 67% of managed devices
+        3418 text 0
+        3419 text 1 not checked
+        3420 text 1
+        3421 text 0 unassigned · 0 urgent
+        3422 text UGX 0
+        3423 text UGX 0 pending verification
+        3424 text 83%
+        3425 text 5 of 6 tracked services healthy
+          3426 heading Analytics Overview
+          3427 text Last 14 days
+          3433 graphics-symbol 2026-11-15: 0 opened
+          3434 graphics-symbol 2026-11-16: 0 opened
+          3435 graphics-symbol 2026-11-17: 0 opened
+          3436 graphics-symbol 2026-11-18: 0 opened
+          3437 graphics-symbol 2026-11-19: 0 opened
+          3438 graphics-symbol 2026-11-20: 0 opened
+          3439 graphics-symbol 2026-11-21: 0 opened
+          3440 graphics-symbol 2026-11-22: 0 opened
+          3441 graphics-symbol 2026-11-23: 0 opened
+          3442 graphics-symbol 2026-11-24: 0 opened
+          3443 graphics-symbol 2026-11-25: 0 opened
+          3444 graphics-symbol 2026-11-26: 0 opened
+          3445 graphics-symbol 2026-11-27: 0 opened
+          3446 graphics-symbol 2026-11-28: 0 opened
+          3447 graphics-symbol 2026-11-15: 0 resolved
+          3448 graphics-symbol 2026-11-16: 0 resolved
+          3449 graphics-symbol 2026-11-17: 0 resolved
+          3450 graphics-symbol 2026-11-18: 0 resolved
+          3451 graphics-symbol 2026-11-19: 0 resolved
+          3452 graphics-symbol 2026-11-20: 0 resolved
+          3453 graphics-symbol 2026-11-21: 0 resolved
+          3454 graphics-symbol 2026-11-22: 0 resolved
+          3455 graphics-symbol 2026-11-23: 0 resolved
+          3456 graphics-symbol 2026-11-24: 0 resolved
+          3457 graphics-symbol 2026-11-25: 0 resolved
+          3458 graphics-symbol 2026-11-26: 0 resolved
+          3459 graphics-symbol 2026-11-27: 0 resolved
+          3460 graphics-symbol 2026-11-28: 0 resolved
+          3469 heading System Health
+          3470 link View details
+          3471 strong
+          3473 text 5 of 6 tracked services healthy
+        3474 text A service may need configuration or attention.
+          3475 list item
+          3476 list item
+          3477 list item
+          3478 list item
+          3479 heading Quick Actions
+          3480 strong
+          3482 strong
+          3484 strong
+          3486 strong
+          3488 strong
+          3490 strong
+          3492 strong
+          3494 strong
+          3496 strong
+          3498 heading Recent Activities
+          3499 link View audit log
+          3500 list item
+          3501 list item
+          3502 list item
+          3503 list item
+          3504 list item
+          3505 list item
+          3506 list item
+          3507 list item
+          3508 heading Open Tickets by Priority
+          3509 link View tickets
+          3510 strong
+          3512 list item
+          3513 list item
+          3514 list item
+          3515 list item
+          3516 heading Server & Network Status
+          3517 link Monitoring
+          3518 list item
+          3519 list item
+          3520 list item
+          3521 list item
+          3522 text Portal-reported checks only. Host CPU, disk, and network-throughput telemetry is not connected.
+          3523 heading Device Status Changes
+          3524 list item
+          3525 list item
+          3526 list item
+          3527 list item
+          3528 heading Upcoming Events
+          3529 list item
+          3530 list item
+          3531 heading Device Discovery
+          3532 text Counts reflect registered portal devices and their latest reported state; discovery does not silently install agents.
+          3533 text 3
+        3534 text Managed
+          3535 text 2
+        3536 text Online
+          3537 text 1
+        3538 text On map
+          3539 text 1
+        3540 text Remote ready
+          3542 heading Recent Alerts
+          3543 list item
+          3544 heading Secure Remote Support
+          3545 text 1 device remote-ready
+        3546 text Availability depends on a fresh agent link and recorded customer consent.
+          3547 list item
+          3548 list item
+            3551 text OSVIA BUSINESS CARE
+            3553 text Live overview of managed devices, support tickets, service checks and business operations.
+            3554 text Sat, Nov 28, 2026
+          3556 text 0
+          3557 text 0
+          3558 text 1
+          3559 text 1
+          3560 text 1
+          3561 text 15 Nov
+          3562 text 17 Nov
+          3563 text 19 Nov
+          3564 text 21 Nov
+          3565 text 23 Nov
+          3566 text 25 Nov
+          3567 text 27 Nov
+          3568 text 28 Nov
+            3571 text 83%
+          3572 text healthy
+            3573 strong
+            3574 text Healthy
+            3575 strong
+            3576 text Healthy
+            3577 strong
+            3578 text Healthy
+            3579 strong
+            3580 text Healthy
+            3582 text Register device
+          3583 text Open asset inventory
+            3584 text Create ticket
+          3585 text Start a support request
+            3586 text Discover devices
+          3587 text Open network map
+            3588 text Run diagnostics
+          3589 text Test an authorized host
+            3590 text Schedule maintenance
+          3591 text Plan preventive work
+            3592 text Run backup
+          3593 text Create a server backup
+            3594 text Generate report
+          3595 text Open operational reports
+            3596 text Manage settings
+          3597 text System and portal setup
+            3598 text Add user
+          3599 text Manage OSVIA team access
+            3602 strong
+            3603 text  
+            3604 text started a remote session
+            3605 text  · osvia technologies
+            3607 strong
+            3608 text  
+            3609 text started a remote session
+            3610 text  · osvia technologies
+            3612 strong
+            3613 text  
+            3614 text signed in
+            3616 strong
+            3617 text  
+            3618 text mfa global reset
+            3620 strong
+            3621 text  
+            3622 text entered a wrong two-factor code
+            3624 strong
+            3625 text  
+            3626 text entered a wrong two-factor code
+            3628 strong
+            3629 text  
+            3630 text had a failed sign-in
+            3632 strong
+            3633 text  
+            3634 text checked MeshCentral
+            3638 text 1
+          3639 text active
+            3640 text Urgent
+            3641 strong
+            3642 text High
+            3643 strong
+            3644 text Normal
+            3645 strong
+            3646 text Low
+            3647 strong
+            3650 strong
+            3652 text Unknown
+            3653 strong
+            3655 text Up
+            3656 strong
+            3658 text Healthy
+            3659 strong
+            3661 text Healthy
+            3663 link linux ser1 came online · osvia technologies
+            3665 link OSVIA-HOME-SERVER came online · osvia technologies
+            3667 link OSVIA-HOME-SERVER went offline · osvia technologies
+            3669 link linux ser1 went offline · osvia technologies
+            3672 link Overdue Invoice INV-2026-0002 osvia technologies
+            3673 link Overdue osvia technologies renewal Subscription renewal
+            3676 link Overdue invoices 1 item currently needs attention
+            3678 text Sessions are recorded with a reason.
+            3679 text Customer admins can withdraw consent.
+              3680 text Backups
+              3681 text Device checks
+              3682 text MeshCentral
+              3683 text Monitoring checks
+              3684 text osvia technologies
+            3685 text 21 minutes ago
+              3686 text osvia technologies
+            3687 text 21 minutes ago
+              3688 text osvia technologies
+            3689 text 28 minutes ago
+              3690 text System
+            3691 text 28 minutes ago
+              3692 text osvia technologies
+            3693 text 31 minutes ago
+              3694 text osvia technologies
+            3695 text 46 minutes ago
+              3696 text osvia technologies
+            3697 text 47 minutes ago
+              3698 text osvia technologies
+            3699 text 1 hour ago
+              3700 text 0
+              3701 text 0
+              3702 text 0
+              3703 text 1
+              3704 text Device reachability
+            3705 text 2 online · 0 offline · 1 not checked
+              3706 text Website monitors
+            3707 text 4 up · 0 down · 0 stale
+              3708 text Device-check service
+            3709 text Checked 1 device(s).
+              3710 text MeshCentral integration
+            3711 text Synchronized 2 organization group(s): 0 new, 1 updated, 0 placed on the map.
+              3712 strong
+              3713 text  came online
+              3714 text  · osvia technologies
+            3715 text 2 hours ago
+              3716 strong
+              3717 text  came online
+              3718 text  · osvia technologies
+            3719 text 40 days ago
+              3720 strong
+              3721 text  went offline
+              3722 text  · osvia technologies
+            3723 text 40 days ago
+              3724 strong
+              3725 text  went offline
+              3726 text  · osvia technologies
+            3727 text 40 days ago
+              3728 text Overdue
+              3729 strong
+              3731 text Overdue
+              3732 strong
+              3734 strong
+                3736 text linux ser1
+                3737 text OSVIA-HOME-SERVER
+                3738 text OSVIA-HOME-SERVER
+                3739 text linux ser1
+                3740 text Invoice INV-2026-0002
+              3741 text osvia technologies
+                3742 text osvia technologies renewal
+              3743 text Subscription renewal
+                3744 text Overdue invoices
+              3745 text 1 item currently needs attention
+{"capture":{"captureId":"capture_607d598b-82d2-4505-9860-cc0f29ae13b3","coordinateSpace":"css-pixel","height":587,"mimeType":"image/png","mode":"viewport","width":505}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_953622c7-4a92-47a1-aedc-f60dd90d0890, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/".
+3238 AXWebArea OSVIA Business Care
+  3239 generic
+    3240 link Skip to content
+    3242 complementary
+      3243 link OSVIA TECHNOLOGIES Kampala, Uganda Connecting the Future, One Network at a Time
+        3244 strong
+          3245 text OSVIA TECHNOLOGIES
+        3247 text Kampala, Uganda
+        3248 emphasis
+          3249 text Connecting the Future,
+          3250 LineBreak  
+          3251 text One Network at a Time
+      3252 navigation Main
+        3253 link Dashboard
+        3256 text OPERATIONS
+        3257 link Devices & Assets
+        3259 link Network Discovery
+        3261 link Monitoring
+        3263 link Tickets & Incidents
+        3265 link Incidents
+        3267 link Maintenance
+        3269 link Remote Support
+        3272 text BUSINESS
+        3273 link Organizations
+        3275 link Services & Plans
+        3277 link Billing & Payments
+        3279 link Reports & Analytics
+        3282 text ADMINISTRATION
+        3283 link Admin Console
+        3285 link Security & Access
+        3287 link System Health
+        3289 link Audit Log
+        3291 link Settings
+      3293 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        3294 strong
+          3295 text OSVIA SYSTEMS CARE
+        3297 text Professional IT support for a smarter, more secure business
+        3298 text Remote Support
+      3299 link OT osvia technologies Super administrator
+        3300 text OT
+        3301 strong
+          3302 text osvia technologies
+        3304 text Super administrator
+      3305 button Sign out
+    3307 banner
+      3308 button Open menu
+      3309 button Search devices, tickets, users, or anything (Ctrl+K)
+      3311 text System Online
+      3312 button Switch theme, Description: Switch light or dark theme
+      3313 link Notifications, Description: Notifications
+        3746 text 99+
+      3314 link System settings, Description: System settings
+      3315 link OT, Description: Open account
+    3317 main
+      3318 generic
+        3336 generic
+          3408 paragraph
+            3551 text OSVIA BUSINESS CARE
+          3409 heading Good afternoon, osvia technologies!
+          3410 paragraph
+            3553 text Live overview of managed devices, support tickets, service checks and business operations.
+        3337 generic
+          3411 strong
+            3554 text Sat, Nov 28, 2026
+          3412 text 12:07 PM
+          3413 button Refresh live dashboard
+      3319 link Total devices 3 1 with a reported position
+        3338 text Total devices
+        3414 text 3
+        3415 text 1 with a reported position
+      3320 link Online 2 67% 67% of managed devices
+        3341 text Online
+        3416 text 2
+        3343 image 67%
+        3417 text 67% of managed devices
+      3321 link Offline 0 1 not checked
+        3345 text Offline
+        3418 text 0
+        3419 text 1 not checked
+      3322 link Open tickets 1 0 unassigned · 0 urgent
+        3348 text Open tickets
+        3420 text 1
+        3421 text 0 unassigned · 0 urgent
+      3323 link Revenue (UGX) UGX 0 UGX 0 pending verification
+        3351 text Revenue (UGX)
+        3422 text UGX 0
+        3423 text UGX 0 pending verification
+      3324 link System health 83% 83% 5 of 6 tracked services healthy
+        3354 text System health
+        3424 text 83%
+        3356 image 83%
+        3425 text 5 of 6 tracked services healthy
+      3325 generic
+        3358 sectionheader
+          3426 heading Analytics Overview
+          3427 text Last 14 days
+        3359 text Opened (0)
+        3360 text Resolved (0)
+        3361 image Last 14 days: 0 tickets opened, 0 resolved
+          3556 text 0
+          3557 text 0
+          3558 text 1
+          3559 text 1
+          3560 text 1
+          3433 graphics-symbol 2026-11-15: 0 opened
+          3434 graphics-symbol 2026-11-16: 0 opened
+          3435 graphics-symbol 2026-11-17: 0 opened
+          3436 graphics-symbol 2026-11-18: 0 opened
+          3437 graphics-symbol 2026-11-19: 0 opened
+          3438 graphics-symbol 2026-11-20: 0 opened
+          3439 graphics-symbol 2026-11-21: 0 opened
+          3440 graphics-symbol 2026-11-22: 0 opened
+          3441 graphics-symbol 2026-11-23: 0 opened
+          3442 graphics-symbol 2026-11-24: 0 opened
+          3443 graphics-symbol 2026-11-25: 0 opened
+          3444 graphics-symbol 2026-11-26: 0 opened
+          3445 graphics-symbol 2026-11-27: 0 opened
+          3446 graphics-symbol 2026-11-28: 0 opened
+          3447 graphics-symbol 2026-11-15: 0 resolved
+          3448 graphics-symbol 2026-11-16: 0 resolved
+          3449 graphics-symbol 2026-11-17: 0 resolved
+          3450 graphics-symbol 2026-11-18: 0 resolved
+          3451 graphics-symbol 2026-11-19: 0 resolved
+          3452 graphics-symbol 2026-11-20: 0 resolved
+          3453 graphics-symbol 2026-11-21: 0 resolved
+          3454 graphics-symbol 2026-11-22: 0 resolved
+          3455 graphics-symbol 2026-11-23: 0 resolved
+          3456 graphics-symbol 2026-11-24: 0 resolved
+          3457 graphics-symbol 2026-11-25: 0 resolved
+          3458 graphics-symbol 2026-11-26: 0 resolved
+          3459 graphics-symbol 2026-11-27: 0 resolved
+          3460 graphics-symbol 2026-11-28: 0 resolved
+          3561 text 15 Nov
+          3562 text 17 Nov
+          3563 text 19 Nov
+          3564 text 21 Nov
+          3565 text 23 Nov
+          3566 text 25 Nov
+          3567 text 27 Nov
+          3568 text 28 Nov
+      3326 generic
+        3362 sectionheader
+          3469 heading System Health
+          3470 link View details
+        3363 image 83% of tracked services are healthy
+          3471 strong
+            3571 text 83%
+          3572 text healthy
+        3364 strong
+          3473 text 5 of 6 tracked services healthy
+        3474 text A service may need configuration or attention.
+        3366 list
+          3475 list item
+            3573 strong
+              3680 text Backups
+            3574 text Healthy
+          3476 list item
+            3575 strong
+              3681 text Device checks
+            3576 text Healthy
+          3477 list item
+            3577 strong
+              3682 text MeshCentral
+            3578 text Healthy
+          3478 list item
+            3579 strong
+              3683 text Monitoring checks
+            3580 text Healthy
+      3327 generic
+        3367 sectionheader
+          3479 heading Quick Actions
+        3368 link Register device Open asset inventory
+          3480 strong
+            3582 text Register device
+          3583 text Open asset inventory
+        3369 button Create ticket Start a support request
+          3482 strong
+            3584 text Create ticket
+          3585 text Start a support request
+        3370 link Discover devices Open network map
+          3484 strong
+            3586 text Discover devices
+          3587 text Open network map
+        3371 button Run diagnostics Test an authorized host
+          3486 strong
+            3588 text Run diagnostics
+          3589 text Test an authorized host
+        3372 link Schedule maintenance Plan preventive work
+          3488 strong
+            3590 text Schedule maintenance
+          3591 text Plan preventive work
+        3373 button Run backup Create a server backup
+          3490 strong
+            3592 text Run backup
+          3593 text Create a server backup
+        3374 link Generate report Open operational reports
+          3492 strong
+            3594 text Generate report
+          3595 text Open operational reports
+        3375 link Manage settings System and portal setup
+          3494 strong
+            3596 text Manage settings
+          3597 text System and portal setup
+        3376 link Add user Manage OSVIA team access
+          3496 strong
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-4z9bBR\\OSVIA Business Care.png","mimeType":"image/png"}

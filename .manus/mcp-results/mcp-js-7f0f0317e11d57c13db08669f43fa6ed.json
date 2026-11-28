@@ -1,0 +1,3 @@
+In-app Browser JS state was reset; rebuild state before continuing.
+Browser JS runtime compatibility check cancelled; no cell code was dispatched
+In-app Browser JavaScript context initialized for this cell with no state from earlier cells. Follow the installed runtime's API instructions from iab.help(); read them once if not already available, then reuse them.

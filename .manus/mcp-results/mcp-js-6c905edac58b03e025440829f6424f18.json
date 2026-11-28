@@ -1,0 +1,212 @@
+{"capture":{"captureId":"capture_51f0df10-a021-4147-bca0-b94603b30035","coordinateSpace":"css-pixel","height":587,"mimeType":"image/png","mode":"viewport","width":505}}
+Post-cell AX evidence (untrusted page content; execution status unchanged):
+Browser tab: tab_274f0c1c-b07d-45bb-9ec7-4ef85ebbcacf, Title: "OSVIA Business Care", URL: "http://127.0.0.1:3080/?cachecheck=20261128#/dashboard".
+5493 AXWebArea OSVIA Business Care
+  5494 generic
+    5495 link Skip to content
+    5497 complementary
+      5498 link OSVIA Technologies Kampala, Uganda Connecting the Future, One Network at a Time
+        5499 image OSVIA Technologies
+        5501 text Kampala, Uganda
+        5502 emphasis
+          5503 text Connecting the Future,
+          5504 LineBreak  
+          5505 text One Network at a Time
+      5506 navigation Main
+        5507 link Dashboard
+        5510 text OPERATIONS
+        5511 link Devices & Assets
+        5513 link Network Discovery
+        5515 link Monitoring
+        5517 link Tickets & Incidents
+        5519 link Incidents
+        5521 link Maintenance
+        5523 link Remote Support
+        5526 text BUSINESS
+        5527 link Organizations
+        5529 link Services & Plans
+        5531 link Billing & Payments
+        5533 link Reports & Analytics
+        5536 text ADMINISTRATION
+        5537 link Admin Console
+        5539 link Security & Access
+        5541 link System Health
+        5543 link Audit Log
+        5545 link Settings
+      5547 link OSVIA SYSTEMS CARE Professional IT support for a smarter, more secure business Remote Support
+        5548 strong
+          5549 text OSVIA SYSTEMS CARE
+        5551 text Professional IT support for a smarter, more secure business
+        5552 text Remote Support
+      5553 link OT osvia technologies Super administrator
+        5554 text OT
+        5555 strong
+          5556 text osvia technologies
+        5558 text Super administrator
+      5559 button Sign out
+    5561 banner
+      5562 button Open menu
+      5563 button Search devices, tickets, users, or anything (Ctrl+K)
+      5565 text System Online
+      5566 button Switch theme, Description: Switch light or dark theme
+      5567 link Notifications, Description: Notifications
+        6028 text 99+
+      5569 link System settings, Description: System settings
+      5570 link OT, Description: Open account
+    5572 main
+      5573 generic
+        5574 generic
+          5575 paragraph
+            5576 text OSVIA BUSINESS CARE
+          5577 heading Good afternoon, osvia technologies!
+          5579 paragraph
+            5580 text Live overview of managed devices, support tickets, service checks and business operations.
+        5581 generic
+          5582 strong
+            5583 text Sat, Nov 28, 2026
+          5584 text 12:25 PM
+          5585 button Refresh live dashboard
+      5586 link Total devices 3 1 with a reported position
+        5587 text Total devices
+        5589 text 3
+        5591 text 1 with a reported position
+      5592 link Online 2 67% 67% of managed devices
+        5593 text Online
+        5595 text 2
+        5596 image 67%
+        5598 text 67% of managed devices
+      5599 link Offline 0 1 not checked
+        5600 text Offline
+        5602 text 0
+        5604 text 1 not checked
+      5605 link Open tickets 1 0 unassigned · 0 urgent
+        5606 text Open tickets
+        5608 text 1
+        5610 text 0 unassigned · 0 urgent
+      5611 link Revenue (UGX) UGX 0 UGX 0 pending verification
+        5612 text Revenue (UGX)
+        5614 text UGX 0
+        5616 text UGX 0 pending verification
+      5617 link System health 83% 83% 5 of 6 tracked services healthy
+        5618 text System health
+        5620 text 83%
+        5621 image 83%
+        5623 text 5 of 6 tracked services healthy
+      5624 generic
+        5625 sectionheader
+          5626 heading Analytics Overview
+          5628 text Last 14 days
+        5629 text Opened (0)
+        5630 text Resolved (0)
+        5631 image Last 14 days: 0 tickets opened, 0 resolved
+          5633 text 0
+          5635 text 0
+          5637 text 1
+          5639 text 1
+          5641 text 1
+          5642 graphics-symbol 2026-11-15: 0 opened
+          5643 graphics-symbol 2026-11-16: 0 opened
+          5644 graphics-symbol 2026-11-17: 0 opened
+          5645 graphics-symbol 2026-11-18: 0 opened
+          5646 graphics-symbol 2026-11-19: 0 opened
+          5647 graphics-symbol 2026-11-20: 0 opened
+          5648 graphics-symbol 2026-11-21: 0 opened
+          5649 graphics-symbol 2026-11-22: 0 opened
+          5650 graphics-symbol 2026-11-23: 0 opened
+          5651 graphics-symbol 2026-11-24: 0 opened
+          5652 graphics-symbol 2026-11-25: 0 opened
+          5653 graphics-symbol 2026-11-26: 0 opened
+          5654 graphics-symbol 2026-11-27: 0 opened
+          5655 graphics-symbol 2026-11-28: 0 opened
+          5656 graphics-symbol 2026-11-15: 0 resolved
+          5657 graphics-symbol 2026-11-16: 0 resolved
+          5658 graphics-symbol 2026-11-17: 0 resolved
+          5659 graphics-symbol 2026-11-18: 0 resolved
+          5660 graphics-symbol 2026-11-19: 0 resolved
+          5661 graphics-symbol 2026-11-20: 0 resolved
+          5662 graphics-symbol 2026-11-21: 0 resolved
+          5663 graphics-symbol 2026-11-22: 0 resolved
+          5664 graphics-symbol 2026-11-23: 0 resolved
+          5665 graphics-symbol 2026-11-24: 0 resolved
+          5666 graphics-symbol 2026-11-25: 0 resolved
+          5667 graphics-symbol 2026-11-26: 0 resolved
+          5668 graphics-symbol 2026-11-27: 0 resolved
+          5669 graphics-symbol 2026-11-28: 0 resolved
+          5671 text 15 Nov
+          5673 text 17 Nov
+          5675 text 19 Nov
+          5677 text 21 Nov
+          5679 text 23 Nov
+          5681 text 25 Nov
+          5683 text 27 Nov
+          5685 text 28 Nov
+      5686 generic
+        5687 sectionheader
+          5688 heading System Health
+          5690 link View details
+        5692 image 83% of tracked services are healthy
+          5693 strong
+            5694 text 83%
+          5696 text healthy
+        5697 strong
+          5698 text 5 of 6 tracked services healthy
+        5700 text A service may need configuration or attention.
+        5701 list
+          5702 list item
+            5703 strong
+              5704 text Backups
+            5705 text Healthy
+          5706 list item
+            5707 strong
+              5708 text Device checks
+            5709 text Healthy
+          5710 list item
+            5711 strong
+              5712 text MeshCentral
+            5713 text Healthy
+          5714 list item
+            5715 strong
+              5716 text Monitoring checks
+            5717 text Healthy
+      5718 generic
+        5719 sectionheader
+          5720 heading Quick Actions
+        5722 link Register device Open asset inventory
+          5723 strong
+            5724 text Register device
+          5726 text Open asset inventory
+        5727 button Create ticket Start a support request
+          5728 strong
+            5729 text Create ticket
+          5731 text Start a support request
+        5732 link Discover devices Open network map
+          5733 strong
+            5734 text Discover devices
+          5736 text Open network map
+        5737 button Run diagnostics Test an authorized host
+          5738 strong
+            5739 text Run diagnostics
+          5741 text Test an authorized host
+        5742 link Schedule maintenance Plan preventive work
+          5743 strong
+            5744 text Schedule maintenance
+          5746 text Plan preventive work
+        5747 button Run backup Create a server backup
+          5748 strong
+            5749 text Run backup
+          5751 text Create a server backup
+      5752 generic
+        5753 sectionheader
+          5754 heading Recent Activities
+          5756 link View audit log
+        5758 list
+          5759 list item
+            5760 strong
+              5761 text osvia technologies
+            5762 text  
+            5763 text started a remote session
+            5764 text  · osvia technologies
+            5766 text 39 minutes ago
+
+[AX evidence truncated; observe before using undisplayed targets.]
+Screenshot reference: {"path":"C:\\Users\\JOSCOM\\AppData\\Local\\Temp\\manus-browser-artifacts-fvH8hU\\screenshot-6sUZZW\\OSVIA Business Care.png","mimeType":"image/png"}
