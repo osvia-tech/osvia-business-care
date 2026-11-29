@@ -6,7 +6,7 @@ Managed IT support portal for OSVIA TECHNOLOGIES, Kampala ([osviatech.com](https
 
 - Node.js 22.13+ (tested on Node 24) with the built-in `node:sqlite` database, no build step
 - Plain ES modules in the browser, strict Content-Security-Policy, light and dark themes
-- `nodemailer` for SMTP email (the only dependency)
+- `nodemailer` for SMTP email and `meshcentral` for the official `meshctrl.js` bridge (the only runtime dependencies)
 - Optional: MeshCentral through its official `meshctrl.js` tool, Docker Compose
 - Optional: OpenAI Responses API for staff-only, read-only AI Operations triage
 
@@ -28,6 +28,8 @@ Or double-click `start.cmd`. Open http://127.0.0.1:3080. The first visit creates
 | Technician (OSVIA) | Tickets assigned to them or unassigned, devices, maintenance, monitoring, incidents, remote support |
 | Customer administrator | Their organization's tickets, devices, users, billing, reports and remote-support consent |
 | Customer user | Their own tickets and devices assigned to them |
+
+OSVIA administrators can also record or revoke remote-support consent from a device page; every consent change is audited.
 
 Every rule is enforced by the server, not just hidden in the page.
 
@@ -62,7 +64,6 @@ Monitoring results are server-side HTTP/TCP/ping probes and optional MeshCentral
 ## Not included
 
 - No mobile-money or card API. Payments are recorded as pending and an administrator verifies them against the OSVIA statement.
-- MeshCentral has only been tested with a fake `meshctrl`; see `docs/MESHCENTRAL.md` before using it live.
-- The Docker files have not been built on this PC.
+- A MeshCentral agent must be installed by an authorized technician on each customer device; registering a device here does not install an agent.
 
-Never commit `.env` or `data/`.
+Never commit `.env`, `.env.*` (except `.env.example`), or `data/`.

@@ -10,10 +10,12 @@ services:
       HOST: 0.0.0.0
       PORT: 3080
       DATA_DIR: /data
+      NODE_OPTIONS: "--dns-result-order=ipv4first"
     ports:
       - "127.0.0.1:3080:3080"
     volumes:
       - portal-data:/data
+      - /srv/web/secrets/osvia-business-care/mesh-login.key:/etc/osvia/mesh-login.key:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -35,14 +37,30 @@ services:
 
   meshcentral:
     profiles: ["meshcentral"]
-    image: ghcr.io/ylianst/meshcentral:latest
+    image: ghcr.io/ylianst/meshcentral@sha256:a2eb6d93a415dac0d1e69f1d6f20dd4ace46b99de75d584559ed9cf223d51113
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8443:443"
+    environment:
+      DYNAMIC_CONFIG: "true"
+      HOSTNAME: mesh.osviatech.com
+      MESHCENTRAL_ALIASPORT: "443"
+      PORT: "8080"
+      REDIR_PORT: "0"
+      TLS_OFFLOAD: "true"
+      TRUSTED_PROXY: "true"
+      REVERSE_PROXY: "https://mesh.osviatech.com"
+      REVERSE_PROXY_TLS_PORT: "443"
+      ALLOW_NEW_ACCOUNTS: "false"
+      ALLOW_PLUGINS: "false"
+      IFRAME: "false"
+      WEBRTC: "false"
+      LOCAL_SESSION_RECORDING: "false"
+      MINIFY: "true"
+      REGEN_SESSIONKEY: "false"
     volumes:
       - mesh-data:/opt/meshcentral/meshcentral-data
       - mesh-files:/opt/meshcentral/meshcentral-files
       - mesh-backups:/opt/meshcentral/meshcentral-backups
+      - mesh-web:/opt/meshcentral/meshcentral-web
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -50,9 +68,16 @@ services:
         limits:
           cpus: "1.0"
           memory: 768M
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
 
 volumes:
   portal-data:
   mesh-data:
   mesh-files:
   mesh-backups:
+  mesh-web:

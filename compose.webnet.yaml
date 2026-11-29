@@ -4,6 +4,13 @@ services:
       - default
       - webnet
 
+  meshcentral:
+    networks:
+      default: {}
+      webnet:
+        aliases:
+          - meshcentral
+
 networks:
   webnet:
     external: true

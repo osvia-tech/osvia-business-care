@@ -1,54 +1,117 @@
 # MeshCentral integration
 
-> **Status:** the portal includes a local MeshCentral setup in `meshcentral/`. On this office PC it runs at `https://127.0.0.1:4430`. Certificates, the MeshCentral database, the agent, and login keys are created on the server and are not in git. Other sites still need their own URL and agent.
+## Status
+
+MeshCentral is an optional but production-supported part of OSVIA Business Care. The portal runs the official `meshctrl.js` command-line tool; it does not call MeshCentral internal HTTP APIs and never sends MeshCentral credentials to the browser. The public hostname is `https://mesh.osviatech.com`.
+
+The older `meshcentral/` folder is a local-development example only (`https://127.0.0.1:4430`). Production uses the Docker Compose service in `compose.yaml`.
 
 ## What the portal does
-
-The portal does not talk to MeshCentral's internal APIs. It runs the official `meshctrl.js` command-line tool that ships with the `meshcentral` npm package, and it only uses these commands:
 
 | Purpose | Command |
 | --- | --- |
 | Health check | `meshctrl serverinfo --json` |
 | Device sync | `meshctrl listdevices --id <device group id> --json` |
 
-For remote support it builds a link of the form `MESHCENTRAL_URL/?gotonode=<node id>&viewmode=<10-13>` and opens it in the technician's browser. The technician still signs in to MeshCentral with their own MeshCentral account. The portal never sends MeshCentral credentials to the browser.
-
 Device sync updates name, operating system and the agent connection state (`conn`) for devices in each organization's mapped device group. A device is shown as online only when MeshCentral reports an agent connection. Devices already mapped to another organization are never moved.
+
+For remote support the portal builds `MESHCENTRAL_URL/?gotonode=<node id>&viewmode=<10-13>`. The technician signs in to MeshCentral with their own account; the portal only records the launch, audit event and notification.
 
 ## Remote support rules
 
-A technician or administrator can open a remote session when all of these are true. The server checks every one:
+A technician or administrator can open a remote session only when all of these are true:
 
-- the organization is active (not suspended);
+- the organization is active;
 - the device is linked to a MeshCentral node;
-- a customer administrator has recorded consent for that device (they can revoke it at any time);
+- an OSVIA administrator or the customer administrator has recorded consent for that device;
 - MeshCentral is configured and its latest health check is successful;
 - the device has a recent MeshCentral sync and its agent is online;
-- they enter a reason.
+- the technician enters a reason.
 
-The portal-wide staff MFA setting is unchanged. An authenticated staff account that has not enrolled MFA may access the Remote Desk fleet view and session endpoint; other staff tools still require MFA enrollment when the staff policy is enabled. Remote sessions remain subject to the checks above.
+Each launch is stored in the device's remote-session history, the audit log and a customer-administrator notification. The portal does not hide the MeshCentral agent or bypass the customer's security tools. Remote Desk is intentionally exempt from the portal-wide staff MFA enrollment gate; the per-session checks above still apply.
 
-Each launch is stored in the device's remote-session history and the audit log, and the customer administrators get a notification. Nothing in the portal hides the MeshCentral agent or bypasses the customer's own security tools.
+## Production deployment
 
-## Setup
+Use the pinned Compose service and the reverse-proxy override:
 
-The `meshcentral/` folder in this repo is the local server: `package.json`, `config.example.json`, and `start-meshcentral.cmd`. From that folder run `npm install`, then `start-meshcentral.cmd`. The first start copies the example config and creates certificates. Point the portal `.env` at `https://127.0.0.1:4430` and `wss://127.0.0.1:4430`, and set `MESHCTRL_TLS_INSECURE=true` for that self-signed certificate.
-1. Install MeshCentral on the server (the included folder, or `docker compose --profile meshcentral up -d`) and finish its own setup in the browser.
-2. Get `meshctrl.js`: `npm install meshcentral` in a folder outside the portal, for example `/opt/meshctrl`. The file is `node_modules/meshcentral/meshctrl.js`.
-3. Run `node meshctrl.js --help` and confirm that your version supports `serverinfo`, `listdevices --id`, `--loginuser`, `--loginkeyfile` and `--logindomain`. If any option differs, stop and adjust `server/meshcentral.js` before going further.
-4. Create a dedicated MeshCentral user for the portal with read access to the customer device groups only.
-5. Preferred: create a login key file on the MeshCentral server (see the MeshCentral guide for `--logintokenkey`), store it where only the portal user can read it, and set `MESHCENTRAL_LOGINKEY_FILE`. Alternative: put the account password in a file and set `MESHCENTRAL_PASSWORD_FILE`. In that case `meshctrl` receives the password as a command-line argument, so other local users of the machine could see it in the process list.
-6. Set in `.env`:
+```bash
+docker compose -f compose.yaml -f compose.webnet.yaml --profile meshcentral up -d --build
+```
+
+MeshCentral listens internally on port `8080` with TLS offload. Cloudflare terminates public TLS and the shared Nginx proxy forwards HTTPS/WebSocket traffic to `meshcentral:8080` on the external `webnet` network. The container has no published host port. `MESHCENTRAL_ALIASPORT=443` must stay set so generated agent settings use the public `wss://mesh.osviatech.com:443/agent.ashx` URL; without it agents are told to connect to `wss://...:8080` and never register.
+
+The portal container sets `NODE_OPTIONS=--dns-result-order=ipv4first`. This avoids `meshctrl` timeouts when `mesh.osviatech.com` resolves to an IPv6 address that is not reachable from the Docker network.
+
+Persistent volumes: `mesh-data`, `mesh-files`, `mesh-backups`, `mesh-web`. Back them up together.
+
+### First-start setup
+
+1. Confirm the MeshCentral container is healthy and `https://mesh.osviatech.com/` shows the MeshCentral login page.
+2. In MeshCentral, create a site administrator account if one was not created automatically, and enable MFA for it.
+3. Create a dedicated service account named `portal-sync` with no server-wide rights. Grant it read access only to the customer device groups that OSVIA will sync.
+4. Generate the MeshCentral login-token key from the server and store it outside Git as the login-key file mounted into the portal at `/etc/osvia/mesh-login.key` (mode `600`):
+
+   ```bash
+   docker exec osvia-business-care-meshcentral-1 \
+     node /opt/meshcentral/meshcentral/meshcentral \
+     --configfile /opt/meshcentral/meshcentral-data/config.json \
+     --logintokenkey > /srv/web/secrets/osvia-business-care/mesh-login.key
+   chmod 600 /srv/web/secrets/osvia-business-care/mesh-login.key
+   chown 1000:1000 /srv/web/secrets/osvia-business-care/mesh-login.key
+   ```
+
+   Treat this file as a credential. Never commit or print it.
+
+5. Set these portal values in `.env`:
 
    ```ini
    MESHCENTRAL_URL=https://mesh.osviatech.com
    MESHCENTRAL_CONTROL_URL=wss://mesh.osviatech.com:443
-   MESHCTRL_PATH=/opt/meshctrl/node_modules/meshcentral/meshctrl.js
+   MESHCTRL_PATH=/app/node_modules/meshcentral/meshctrl.js
+   MESHCTRL_TLS_INSECURE=false
    MESHCENTRAL_USER=portal-sync
    MESHCENTRAL_LOGINKEY_FILE=/etc/osvia/mesh-login.key
    MESH_SYNC_MINUTES=5
    ```
 
-7. Restart the portal, then **Settings → System → Check MeshCentral**. It must show *Healthy*.
-8. In MeshCentral, copy each customer's device group id (it starts with `mesh/`). In the portal open the organization, choose **Edit**, and paste it into *MeshCentral group*.
+6. Recreate the portal so it loads the new environment and read-only key mount:
+
+   ```bash
+   docker compose -f compose.yaml -f compose.webnet.yaml --profile meshcentral up -d --force-recreate --no-deps portal
+   ```
+
+7. In **Settings → System**, choose **Check MeshCentral**. It must show *Healthy* and the `integration_health.meshcentral` row must be `ok`.
+8. In MeshCentral, copy each customer device group ID (they start with `mesh//`). In the portal, edit the organization and paste it into **MeshCentral group**.
 9. Choose **Sync MeshCentral** on the Devices page, or wait for the next scheduled sync, and confirm the devices appear with the correct online state.
+10. Install the official group-specific MeshCentral agent on the customer device with the customer's authorization and local administrator access. A registered OSVIA device does not install or enroll an agent.
+
+`MESHCTRL_TLS_INSECURE` must remain `false` in production. It exists only for a local self-signed certificate.
+
+## Verification
+
+```bash
+curl --http1.1 -sS -o /dev/null -w '%{http_code}\n' https://mesh.osviatech.com/   # expect 200
+curl --http1.1 -sS -i --max-time 10 \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Version: 13' \
+  https://mesh.osviatech.com/agent.ashx | head -1                               # expect HTTP/1.1 101
+curl -sS --get --data-urlencode "id=$MESH_ID" --data-urlencode 'installflags=2' \
+  https://mesh.osviatech.com/meshsettings | grep MeshServer                     # expect :443
+docker ps --filter name=meshcentral                                             # expect healthy
+npm test                                                                        # fake meshctrl tests
+docker exec osvia-business-care-portal-1 node scripts/verify-mesh.js [deviceId]  # health, sync and URLs
+```
+
+To test a real Linux x86-64 agent, download the group-bound installer (not the static `id=6` binary):
+
+```bash
+curl -sS --fail --get \
+  --data-urlencode "id=$MESH_ID" \
+  --data-urlencode 'meshinstall=6' \
+  --data-urlencode 'installflags=2' \
+  -o meshagent https://mesh.osviatech.com/meshagents
+chmod +x meshagent
+sudo ./meshagent -install
+```
+
+`installflags=2` is install-only; run `-install` explicitly. Confirm with `meshctrl ListDevices` that the node has `conn > 0`. A real remote session, a real enrolled agent and a fresh successful sync are the only proof that remote device management works.

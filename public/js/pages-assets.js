@@ -131,7 +131,7 @@ export async function deviceDetailPage(main, id) {
   }, { kind: "ghost", iconName: "refresh" }));
   if (staff && d.managed) actions.push(button("Remote session", () => remoteDialog(d), { kind: "primary", iconName: "remote", disabled: !d.consentAt, title: d.consentAt ? null : "The customer has not given consent" }));
   if (staff) actions.push(button("Remote desk", () => { location.hash = "#/remote"; }, { kind: "ghost", iconName: "monitor" }));
-  if (isRole("customer_admin") && !d.archivedAt) {
+  if ((isRole("admin") || isRole("customer_admin")) && !d.archivedAt) {
     actions.push(d.consentAt
       ? button("Withdraw remote consent", () => withReason("Withdraw consent", "OSVIA will no longer be able to start remote sessions on this device from the portal.", async (reason) => {
         await api("POST", `/api/devices/${d.id}/consent/revoke`, { reason });

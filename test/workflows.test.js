@@ -372,6 +372,18 @@ describe("organization suspension", () => {
 });
 
 describe("remote support", () => {
+  test("an OSVIA administrator can record and revoke remote consent", async () => {
+    const device = (await ctx.custA.post("/api/devices", { name: "Admin consent PC" })).data.device;
+    const denied = await ctx.tech.post(`/api/devices/${device.id}/consent`, { confirm: true });
+    assert.equal(denied.status, 403);
+    const grant = await ctx.admin.post(`/api/devices/${device.id}/consent`, { confirm: true });
+    assert.equal(grant.status, 200);
+    assert.ok(grant.data.device.consentAt);
+    const revoke = await ctx.admin.post(`/api/devices/${device.id}/consent/revoke`, { reason: "Admin cleanup" });
+    assert.equal(revoke.status, 200);
+    assert.equal(revoke.data.device.consentAt, null);
+  });
+
   test("requires a linked agent and customer consent, then records a ready session without an extra MFA check", async () => {
     const device = (await ctx.custA.post("/api/devices", { name: "Accounts PC" })).data.device;
     let res = await ctx.tech.post(`/api/devices/${device.id}/remote`, { reason: "Ticket follow-up" });

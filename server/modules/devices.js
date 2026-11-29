@@ -331,7 +331,7 @@ function archive({ db, actor, params, body }) {
 
 function consent(grant) {
   return ({ db, actor, params, body }) => {
-    requireRole(actor, "customer_admin");
+    if (actor.role !== "admin" && actor.role !== "customer_admin") throw new HttpError(403, "Your role does not allow this action.");
     requireOperationalOrg(db, actor);
     const row = loadDevice(db, actor, params.id);
     if (grant) {

@@ -210,7 +210,8 @@ export function startScheduler(db, { backupDir }) {
   });
   every("backup", 3600000, () => nightlyBackup(db, backupDir));
   if (meshConfigured()) {
-    every("meshcentral", Number(process.env.MESH_SYNC_MINUTES || 5) * 60000, async () => {
+    const meshMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
+    every("meshcentral", meshMinutes * 60000, async () => {
       const result = await syncDevices(db);
       if (result.status === "ok") meshIncidents(db);
     });

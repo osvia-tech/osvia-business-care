@@ -3,6 +3,7 @@ import { audit } from "../db.js";
 import { HttpError } from "../errors.js";
 import { monitorFreshness } from "../monitoring.js";
 import { getOpenAIConfig, requestOpenAI } from "../openai.js";
+import { meshConfigured } from "../meshcentral.js";
 import { assertText, nowIso } from "../validate.js";
 
 const DEVICE_SYNC_MINUTES = () => Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
@@ -96,10 +97,10 @@ function buildOverview(db, now = Date.now()) {
   let runnerStatus = runner?.status || "unknown";
   if (runnerStatus === "ok" && (!runner.checked_at || now - Date.parse(runner.checked_at) > 10 * 60000)) runnerStatus = "stale";
   const mesh = db.prepare("SELECT status, detail, checked_at FROM integration_health WHERE name = 'meshcentral'").get();
-  const meshConfigured = Boolean(process.env.MESHCENTRAL_URL && process.env.MESHCENTRAL_USER && process.env.MESHCENTRAL_LOGINKEY_FILE);
+  const meshIsConfigured = meshConfigured();
   const openAIConfig = getOpenAIConfig(db);
-  let meshStatus = mesh?.status || (meshConfigured ? "unknown" : "not_configured");
-  if (meshConfigured && meshStatus === "ok" && (!mesh.checked_at || now - Date.parse(mesh.checked_at) > 30 * 60000)) meshStatus = "stale";
+  let meshStatus = mesh?.status || (meshIsConfigured ? "unknown" : "not_configured");
+  if (meshIsConfigured && meshStatus === "ok" && (!mesh.checked_at || now - Date.parse(mesh.checked_at) > 30 * 60000)) meshStatus = "stale";
   return {
     configured: Boolean(openAIConfig.key),
     model: openAIConfig.model,
@@ -108,7 +109,7 @@ function buildOverview(db, now = Date.now()) {
     monitors: { ...monitorCounts, issues: monitorIssues, omittedIssues: Math.max(0, monitors.filter((item) => ["down", "stale", "unknown"].includes(item.currentStatus)).length - monitorIssues.length) },
     incidents: { open: db.prepare("SELECT COUNT(*) AS n FROM incidents WHERE status = 'open'").get().n, bySeverity: incidentsBySeverity, recent: activeIncidents.map((item) => ({ severity: item.severity, source: item.source_type, ageMinutes: ageMinutes(item.started_at, now) })) },
     monitorRunner: { status: runnerStatus, checkedAt: runner?.checked_at || null, detail: runner?.detail || "No monitoring runner status has been recorded." },
-    meshcentral: { configured: meshConfigured, status: meshStatus, checkedAt: mesh?.checked_at || null, detail: mesh?.detail || (meshConfigured ? "Not checked yet." : "MeshCentral is not configured on the portal host.") },
+    meshcentral: { configured: meshIsConfigured, status: meshStatus, checkedAt: mesh?.checked_at || null, detail: mesh?.detail || (meshIsConfigured ? "Not checked yet." : "MeshCentral is not configured on the portal host.") },
   };
 }
 

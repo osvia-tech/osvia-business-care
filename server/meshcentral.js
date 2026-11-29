@@ -106,8 +106,9 @@ export async function checkHealth(db) {
     return { status: "not_configured" };
   }
   try {
-    await runMeshCtrl("serverinfo", ["--json"]);
-    setHealth(db, "meshcentral", "ok", "MeshCtrl serverinfo succeeded.");
+    const info = parseJsonOutput(await runMeshCtrl("serverinfo", ["--json"]));
+    if (!info || typeof info !== "object" || Array.isArray(info)) throw new Error("MeshCtrl serverinfo did not return a JSON object.");
+    setHealth(db, "meshcentral", "ok", "MeshCtrl serverinfo returned valid JSON.");
     return { status: "ok" };
   } catch (error) {
     setHealth(db, "meshcentral", "error", error.message);
