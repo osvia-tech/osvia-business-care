@@ -1,9 +1,9 @@
-import { api, button, card, clear, empty, errorBox, fmtDate, formDialog, h, label, pageHeader, staffOptions, toast } from "../core.js";
-import { fetchTree, tabs } from "./shared.js";
+import { api, button, card, clear, empty, errorBox, fmtDate, formDialog, h, label, staffOptions, toast } from "../core.js";
+import { fetchTree, sectionHeader } from "./shared.js";
 
 async function communityPage(main, query) {
   const propertyId = Number(query.get("propertyId") || 0);
-  clear(main, pageHeader("Residents & managers", "Keep occupancy and accountable site leadership attached to each property. Resident portal access is enabled by matching the resident’s verified account email to an active occupancy record."), tabs("community"), h("div", { class: "stack" }, h("div", { class: "loading" }, "Loading community records…")));
+  clear(main, ...sectionHeader("Residents & managers", "Keep occupancy and accountable site leadership attached to each property. Resident portal access is enabled by matching the resident’s verified account email to an active occupancy record.", "community"), h("div", { class: "stack" }, h("div", { class: "loading" }, "Loading community records…")));
   const host = main.querySelector(".stack");
   try {
     const properties = await fetchTree();

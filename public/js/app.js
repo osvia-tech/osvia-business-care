@@ -21,7 +21,29 @@ const NAV = [
   { path: "tickets", label: "Tickets & Incidents", icon: "ticket", group: "Operations", roles: ALL },
   { path: "incidents", label: "Incidents", icon: "alert", group: "Operations", roles: STAFF },
   { path: "maintenance", label: "Maintenance", icon: "wrench", group: "Operations", roles: ["admin", "technician", "customer_admin"] },
-  { path: "properties", label: "Property & Facilities", icon: "building", group: "Operations", roles: ALL },
+  {
+    path: "properties", label: "Property & Facilities", icon: "building", group: "Operations", roles: ALL,
+    children: [
+      { tab: "overview", label: "Overview", roles: ALL },
+      { tab: "locations", label: "Portfolio & locations", roles: STAFF },
+      { tab: "community", label: "Residents & managers", roles: STAFF },
+      { tab: "work-orders", label: "Work orders", roles: ALL },
+      { tab: "assets", label: "Infrastructure assets", roles: STAFF },
+      { tab: "tenancy", label: "Tenancy & occupancy", roles: STAFF },
+      { tab: "vendors", label: "Vendors & contracts", roles: STAFF },
+      { tab: "inspections", label: "Inspections & compliance", roles: STAFF },
+      { tab: "gate", label: "Gate & visitor", roles: STAFF },
+      { tab: "amenities", label: "Amenities & bookings", roles: STAFF },
+      { tab: "bookings", label: "Bookings & amenities", roles: ["customer_admin", "customer_user"] },
+      { tab: "documents", label: "Documents", roles: ALL },
+      { tab: "utilities", label: "Utilities & charges", roles: STAFF },
+      { tab: "communication", label: "Communication", roles: STAFF },
+      { tab: "residence", label: "My residence", roles: ["customer_admin", "customer_user"] },
+      { tab: "notices", label: "Announcements", roles: ["customer_admin", "customer_user"] },
+      { tab: "charges", label: "Charges & leases", roles: ["customer_admin", "customer_user"] },
+      { tab: "visits", label: "Visitor passes", roles: ["customer_admin", "customer_user"] },
+    ],
+  },
   { path: "remote", label: "Remote Desk", icon: "remote", group: "Operations", roles: STAFF },
   { path: "ai-operations", label: "AI Operations", icon: "activity", group: "Operations", roles: STAFF },
   { path: "status", label: "Websites & status", icon: "pulse", group: "Operations", roles: ["customer_admin", "customer_user"] },
@@ -115,15 +137,31 @@ function buildShell() {
   const scrim = h("div", { class: "scrim", onclick: () => document.body.classList.remove("nav-open") });
   clear(root, h("a", { href: "#main", class: "skip" }, "Skip to content"), h("div", { class: "layout" }, sidebar, scrim, h("div", { class: "content" }, topbar, main)));
   let lastGroup = null;
+  let propertyBranch = null;
   for (const item of NAV.filter((n) => n.roles.includes(state.me.role))) {
     if (item.group && item.group !== lastGroup) nav.append(h("div", { class: "nav-group-label" }, item.group));
     if (!item.group) lastGroup = null;
     else lastGroup = item.group;
     const locked = state.mustEnrollMfa && item.path !== "dashboard";
+    if (item.children?.length) {
+      const toggle = h("button", { type: "button", class: "nav-parent", "aria-expanded": "false", dataset: { path: item.path }, onclick: () => {
+        const open = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", String(open));
+        branch.hidden = !open;
+      } }, icon(item.icon), h("span", {}, item.label), h("span", { class: "nav-caret" }, "›"));
+      const branch = h("div", { class: "nav-branch", hidden: true }, item.children.filter((child) => child.roles.includes(state.me.role)).map((child) => h("a", {
+        href: `#/${item.path}?tab=${child.tab}`,
+        dataset: { path: item.path, tab: child.tab },
+        class: locked ? "locked" : null,
+      }, h("span", {}, child.label))));
+      nav.append(toggle, branch);
+      if (item.path === "properties") propertyBranch = { toggle, branch };
+      continue;
+    }
     nav.append(h("a", { href: item.href || `#/${item.path}`, dataset: { path: item.path, tab: item.tab || "" }, class: locked ? "locked" : null, title: locked ? "Turn on two-factor authentication to unlock" : null },
       icon(item.icon), h("span", {}, item.label), locked ? icon("lock", "icon tiny lock-mark") : null));
   }
-  shell = { main, nav, bell, live };
+  shell = { main, nav, bell, live, propertyBranch };
 }
 
 function initials(name) {
@@ -182,15 +220,27 @@ async function route({ silent = false } = {}) {
   document.body.classList.remove("nav-open");
   const match = matchRoute(path);
   const query = new URLSearchParams(location.hash.split("?")[1] || "");
-  for (const a of shell.nav.querySelectorAll("a")) {
-    let active = path === a.dataset.path || path.startsWith(`${a.dataset.path}/`);
-    if (active && a.dataset.tab === "plans") active = query.get("tab") === "plans";
-    else if (active && a.dataset.tab === "payments") active = (query.get("tab") || "payments") !== "plans";
-    else if (active && a.dataset.tab === "system") active = query.get("tab") === "system";
-    else if (active && a.dataset.tab === "general") active = !query.get("tab") || query.get("tab") === "general";
-    a.classList.toggle("active", active);
-    if (active) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
+  if (shell.propertyBranch && path === "properties") {
+    shell.propertyBranch.toggle.setAttribute("aria-expanded", "true");
+    shell.propertyBranch.branch.hidden = false;
+  }
+  const requestedTab = query.get("tab") || "overview";
+  const activeTab = ["customer_admin", "customer_user"].includes(state.me.role)
+    ? ({ amenities: "bookings", communication: "notices", "my-residence": "residence" }[requestedTab] || requestedTab)
+    : requestedTab;
+  for (const link of shell.nav.querySelectorAll("a")) {
+    let active = path === link.dataset.path || path.startsWith(`${link.dataset.path}/`);
+    if (active && link.dataset.path === "properties") active = link.dataset.tab === activeTab;
+    if (active && link.dataset.tab === "plans") active = query.get("tab") === "plans";
+    else if (active && link.dataset.tab === "payments") active = (query.get("tab") || "payments") !== "plans";
+    else if (active && link.dataset.tab === "system") active = query.get("tab") === "system";
+    else if (active && link.dataset.tab === "general") active = !query.get("tab") || query.get("tab") === "general";
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  for (const parent of shell.nav.querySelectorAll("button.nav-parent")) {
+    parent.classList.toggle("active", path === parent.dataset.path);
   }
   if (state.mustEnrollMfa && !["dashboard", "account", "notifications"].includes(path)) {
     location.hash = "#/dashboard";

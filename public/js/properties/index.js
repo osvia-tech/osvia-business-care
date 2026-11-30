@@ -1,4 +1,4 @@
-import { clear, h, isStaff, pageHeader } from "../core.js";
+import { isStaff } from "../core.js";
 import { amenitiesSection } from "./amenities.js";
 import { assetsSection, workOrdersSection } from "./assets.js";
 import { communicationSection } from "./communication.js";
@@ -6,12 +6,15 @@ import { documentsSection } from "./documents.js";
 import { gateSection } from "./gate.js";
 import { inspectionsSection } from "./inspections.js";
 import { communitySection } from "./community.js";
+import { overviewPage } from "./overview.js";
 import { locationsPage } from "./portfolio.js";
+import { residentWorkspace } from "./resident.js";
 import { tenancySection } from "./tenancy.js";
 import { utilitiesSection } from "./utilities.js";
 import { vendorsSection } from "./vendors.js";
 
 const STAFF_SECTIONS = {
+  overview: overviewPage,
   locations: locationsPage,
   community: communitySection,
   assets: assetsSection,
@@ -27,8 +30,8 @@ const STAFF_SECTIONS = {
 };
 
 export async function propertiesPage(main, query) {
-  const requested = query.get("tab") || "";
-  if (!isStaff()) return communicationSection(main, query);
-  const tab = STAFF_SECTIONS[requested] ? requested : "locations";
+  if (!isStaff()) return residentWorkspace(main, query);
+  const requested = query.get("tab") || "overview";
+  const tab = STAFF_SECTIONS[requested] ? requested : "overview";
   await STAFF_SECTIONS[tab](main, query);
 }

@@ -7,7 +7,7 @@ import {
 } from "../../validate.js";
 import {
   DOCUMENT_ACCESS, DOCUMENT_CATEGORIES, assertOrgScope, auditWrite, orgFilter,
-  parentOrg, requirePropertyStaff, sameOrgId, today, writePatch,
+  parentOrg, requirePropertyStaff, residentForActor, sameOrgId, today, writePatch,
 } from "./common.js";
 
 const DOCUMENT_SELECT = `
@@ -31,15 +31,25 @@ function mapDocument(row) {
   };
 }
 
+function residentForList(ctx) {
+  try {
+    return residentForActor(ctx.db, ctx.actor);
+  } catch {
+    return null;
+  }
+}
+
 function listDocuments(ctx) {
   const { page, limit, offset, q, orderBy } = pageParams(ctx.url, { title: "d.title", category: "d.category", expires: "d.expires_at", access: "d.access_role" }, "title");
   const filter = orgFilter(ctx.actor, ctx.url, "d.organization_id");
   const where = [filter.sql];
   const args = [...filter.args];
+  let resident = null;
   if (!isStaff(ctx.actor)) {
+    resident = residentForList(ctx);
     where.push("d.access_role IN ('community','resident','public')");
-    const unitId = ctx.actor.residenceUnitId || null;
-    if (unitId) where.push("(d.unit_id IS NULL OR d.unit_id = ?)"), args.push(unitId);
+    if (resident) where.push("(d.unit_id IS NULL OR d.unit_id = ?)"), args.push(resident.unit_id);
+    else where.push("1 = 0");
   }
   const propertyId = ctx.url.searchParams.get("propertyId");
   if (propertyId) where.push("d.property_id = ?"), args.push(assertId(propertyId, "Property"));
@@ -54,7 +64,11 @@ function listDocuments(ctx) {
   const clause = `WHERE ${where.join(" AND ")}`;
   const total = ctx.db.prepare(`SELECT COUNT(*) AS n FROM property_documents d LEFT JOIN properties p ON p.id = d.property_id ${clause}`).get(...args).n;
   const items = ctx.db.prepare(`${DOCUMENT_SELECT} ${clause} ORDER BY ${orderBy || "d.title ASC"}, d.id LIMIT ? OFFSET ?`).all(...args, limit, offset).map(mapDocument);
-  return { items, page, pageSize: limit, total };
+  if (isStaff(ctx.actor)) return { items, page, pageSize: limit, total };
+  return {
+    items: items.map(({ id, organizationId, propertyId, unitId, leaseId, vendorId, uploadedBy, ...safe }) => safe),
+    page, pageSize: limit, total,
+  };
 }
 
 function documentTargets(ctx, body) {

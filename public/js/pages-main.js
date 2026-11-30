@@ -67,7 +67,7 @@ export function ticketsPage(main, query) {
   clear(main, pageHeader("Tickets", staff ? "Support requests across all organizations you can see." : isRole("customer_admin") ? "Your organization's support requests." : "Support requests you have opened.", actions), table.el);
 }
 
-async function newPropertyIssueDialog(onDone) {
+export async function newPropertyIssueDialog(onDone) {
   const residences = (await api("GET", "/api/properties/my-residence")).items;
   const rooms = residences.flatMap((residence) => residence.rooms.map((room) => ({
     roomId: room.id,

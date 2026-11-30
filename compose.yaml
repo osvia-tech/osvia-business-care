@@ -11,6 +11,11 @@ services:
       PORT: 3080
       DATA_DIR: /data
       NODE_OPTIONS: "--dns-result-order=ipv4first"
+    networks:
+      default:
+      webnet:
+        aliases:
+          - portal
     ports:
       - "127.0.0.1:3080:3080"
     volumes:
@@ -74,6 +79,10 @@ services:
       timeout: 5s
       start_period: 40s
       retries: 3
+
+networks:
+  webnet:
+    external: true
 
 volumes:
   portal-data:

@@ -40,10 +40,26 @@ export function requestedOrg(actor, url) {
 }
 
 export function orgFilter(actor, url, column = "x.organization_id") {
+  if (!isStaff(actor)) return { sql: `${column} = ?`, args: [actor.organizationId] };
   const requested = requestedOrg(actor, url);
   if (!requested) return { sql: "1 = 1", args: [] };
   assertOrgAccess(actor, requested);
   return { sql: `${column} = ?`, args: [requested] };
+}
+
+export function residentForActor(db, actor) {
+  if (isStaff(actor)) throw new HttpError(403, "Resident access only.");
+  const resident = db.prepare(`SELECT r.*, u.unit_number, p.id AS property_id, p.name AS property_name,
+    b.name AS building_name, f.name AS floor_name
+    FROM property_residents r
+    JOIN property_units u ON u.id = r.unit_id AND u.active = 1
+    JOIN property_floors f ON f.id = u.floor_id AND f.active = 1
+    JOIN property_buildings b ON b.id = f.building_id AND b.active = 1
+    JOIN properties p ON p.id = b.property_id AND p.active = 1
+    WHERE r.organization_id = ? AND lower(r.email) = lower(?) AND r.status = 'active'
+    ORDER BY r.id LIMIT 1`).get(actor.organizationId, actor.email);
+  if (!resident) throw new HttpError(404, "No active residence record matches your account email.");
+  return resident;
 }
 
 export function assertOrgScope(actor, url, organizationId) {

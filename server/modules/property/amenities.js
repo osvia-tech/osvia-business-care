@@ -1,13 +1,14 @@
 import { getSetting } from "../../db.js";
 import { HttpError } from "../../errors.js";
 import { reply } from "../../http.js";
+import { notifyUsers, staffIds } from "../../notify.js";
 import {
   assertDateTime, assertEnum, assertId, assertText, likePattern, nullableText,
   nowIso, pageParams,
 } from "../../validate.js";
 import {
   BOOKING_STATUSES, assertOrgScope, auditWrite, money, orgFilter, parentOrg,
-  requirePropertyStaff, sameOrgId, writePatch,
+  requirePropertyStaff, residentForActor, sameOrgId, writePatch,
 } from "./common.js";
 
 function listAmenities(ctx) {
@@ -182,12 +183,44 @@ function bookingSummary(ctx) {
   return { asOf: nowIso(), amenities, upcomingBookings: upcoming };
 }
 
+function residentBookingRequest(ctx) {
+  const resident = residentForActor(ctx.db, ctx.actor);
+  const reference = String(ctx.body.amenityReference || "");
+  const amenityId = /^AM-(\d{6,})$/.exec(reference)?.[1];
+  if (!amenityId) throw new HttpError(400, "Choose an amenity from your property.");
+  const amenity = ctx.db.prepare("SELECT * FROM amenities WHERE id = ?").get(Number(amenityId));
+  if (!amenity || amenity.active !== 1 || amenity.organization_id !== ctx.actor.organizationId || amenity.property_id !== resident.property_id) {
+    throw new HttpError(404, "Amenity not found at your residence.");
+  }
+  const startsAt = assertDateTime(ctx.body.startsAt, "Starts at");
+  const endsAt = assertDateTime(ctx.body.endsAt, "Ends at");
+  if (endsAt <= startsAt) throw new HttpError(400, "End time must be after the start time.");
+  checkConflict(ctx, amenity, startsAt, endsAt);
+  const now = nowIso();
+  const info = ctx.db.prepare(`INSERT INTO amenity_bookings (organization_id, property_id, amenity_id, resident_id, booked_by, title,
+    starts_at, ends_at, status, fee_ugx, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?)`).run(
+    amenity.organization_id, amenity.property_id, amenity.id, resident.id, ctx.actor.id,
+    assertText(ctx.body.title || `${amenity.name} booking`, "Booking title", 160), startsAt, endsAt,
+    amenity.fee_ugx, nullableText(ctx.body.notes, 1000, "Notes"), now, now,
+  );
+  const id = Number(info.lastInsertRowid);
+  auditWrite(ctx, "property.booking.request", "amenity_booking", id, amenity.organization_id, { amenityId: amenity.id, propertyId: amenity.property_id, startsAt, endsAt });
+  const recipients = staffIds(ctx.db, ["admin"]);
+  if (recipients.length) notifyUsers(ctx.db, recipients, {
+    title: `Amenity request: ${amenity.name}`,
+    body: `${resident.name} · Unit ${resident.unit_number} · ${startsAt} → ${endsAt}`.slice(0, 500),
+    kind: "property", link: "properties?tab=amenities", marker: `property-booking-request:${id}`,
+  });
+  return reply(201, { reference: `BK-${String(id).padStart(6, "0")}`, status: "requested", startsAt, endsAt, feeUgx: amenity.fee_ugx });
+}
+
 export const routes = [
   ["GET", "/api/property/amenities", listAmenities],
   ["GET", "/api/property/amenities/bookings", listBookings],
   ["GET", "/api/property/amenities/summary", bookingSummary],
   ["POST", "/api/property/amenities", createAmenity],
   ["POST", "/api/property/amenities/bookings", createBooking],
+  ["POST", "/api/property/amenities/requests", residentBookingRequest],
   ["PATCH", "/api/property/amenities/:id", updateAmenity],
   ["PATCH", "/api/property/amenities/bookings/:id", updateBooking],
 ];

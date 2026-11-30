@@ -1,5 +1,5 @@
-import { api, badge, button, clear, dataTable, empty, enumOptions, errorBox, fmtDate, formDialog, h, label, orgOptions, pageHeader, staffOptions, toast } from "../core.js";
-import { ASSET_CATEGORIES, CONDITIONS, OPERATIONAL, PRIORITIES, chooseOrg, fetchTree, flattenLocations, sectionHeader, tabs } from "./shared.js";
+import { api, badge, button, clear, dataTable, empty, enumOptions, errorBox, fmtDate, formDialog, h, label, orgOptions, staffOptions, toast } from "../core.js";
+import { ASSET_CATEGORIES, CONDITIONS, OPERATIONAL, PRIORITIES, chooseOrg, fetchTree, flattenLocations, sectionHeader } from "./shared.js";
 
 async function addAssetDialog(onDone, preset = null) {
   const open = async (organizationId) => {
@@ -63,7 +63,7 @@ async function assetsPage(main, query) {
     load: (params) => api("GET", `/api/properties/assets?${params}`),
     emptyText: "No assets match these filters. Clear a filter or register an asset from a room.",
   });
-  clear(main, pageHeader("Infrastructure assets", "Track HVAC, electrical, life-safety, plumbing, security and other physical systems by room. Search, filter and paginate the register; create a work order directly from an asset.", [button("Add asset", () => addAssetDialog(() => table.refresh()), { kind: "primary", iconName: "plus" })]), tabs("assets"), table.el);
+  clear(main, ...sectionHeader("Infrastructure assets", "Track HVAC, electrical, life-safety, plumbing, security and other physical systems by room. Search, filter and paginate the register; create a work order directly from an asset.", "assets", [button("Add asset", () => addAssetDialog(() => table.refresh()), { kind: "primary", iconName: "plus" })]), table.el);
 }
 
 function workOrderCreate(onDone, preset = null) {
@@ -173,7 +173,7 @@ async function workOrdersPage(main) {
     load: (query) => api("GET", `/api/maintenance/work-orders?${query}`),
     emptyText: "No active facilities work orders. Create one from a room or infrastructure asset.",
   });
-  clear(main, pageHeader("Facilities work orders", "Search and filter by organization, status, priority, due date or assigned technician. Operational work uses OSVIA's existing Maintenance schedules, checklists, verification outcomes and completed-work history.", [button("Create work order", () => workOrderCreate(() => table.refresh()), { kind: "primary", iconName: "plus" })]), tabs("work-orders"), table.el);
+  clear(main, ...sectionHeader("Facilities work orders", "Search and filter by organization, status, priority, due date or assigned technician. Operational work uses OSVIA's existing Maintenance schedules, checklists, verification outcomes and completed-work history.", "work-orders", [button("Create work order", () => workOrderCreate(() => table.refresh()), { kind: "primary", iconName: "plus" })]), table.el);
 }
 
 export { assetsPage as assetsSection, workOrdersPage as workOrdersSection };

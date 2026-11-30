@@ -1,6 +1,6 @@
 import {
-  api, badge, button, card, dataTable, empty, enumOptions, fmtDate,
-  formDialog, h, label, orgOptions, pageHeader, toast,
+  api, badge, button, card, currentQuery, dataTable, empty, enumOptions, fmtDate,
+  formDialog, h, icon, label, orgOptions, pageHeader, toast,
 } from "../core.js";
 
 export const PROPERTY_TYPES = ["residential", "commercial", "industrial", "mixed_use", "other"];
@@ -27,32 +27,49 @@ export const CHARGE_STATUSES = ["draft", "issued", "paid", "void"];
 export const AUDIENCES = ["all", "owners", "tenants", "unit", "staff"];
 export const ANNOUNCEMENT_PRIORITIES = ["normal", "important", "emergency"];
 
-export const TABS = [
-  ["locations", "Portfolio & locations"],
-  ["community", "Residents & managers"],
-  ["assets", "Infrastructure assets"],
-  ["work-orders", "Work orders"],
-  ["tenancy", "Tenancy & occupancy"],
-  ["vendors", "Vendors & contracts"],
-  ["inspections", "Inspections & compliance"],
-  ["gate", "Gate & visitor"],
-  ["amenities", "Amenities & bookings"],
-  ["documents", "Documents"],
-  ["utilities", "Utilities & charges"],
-  ["communication", "Communication"],
+export const PROPERTY_GROUPS = [
+  { label: "Overview", items: [["overview", "Property overview"]] },
+  { label: "Portfolio & people", items: [["locations", "Portfolio & locations"], ["community", "Residents & managers"], ["tenancy", "Tenancy & occupancy"]] },
+  { label: "Facilities operations", items: [["work-orders", "Work orders"], ["assets", "Infrastructure assets"], ["vendors", "Vendors & contracts"], ["utilities", "Utilities & charges"]] },
+  { label: "Compliance & risk", items: [["inspections", "Inspections & compliance"], ["documents", "Documents"], ["gate", "Gate & visitor"]] },
+  { label: "Community services", items: [["amenities", "Amenities & bookings"], ["communication", "Communication"]] },
 ];
 
-export function tabs(active, items = TABS) {
-  return h("nav", { class: "tabs", "aria-label": "Property operations sections" }, items.map(([key, text]) => h("a", {
-    href: `#/properties?tab=${key}`,
-    class: active === key ? "active" : "",
-  }, text)));
+export const RESIDENT_GROUPS = [
+  { label: "My property", items: [["overview", "Overview"], ["residence", "My residence"], ["documents", "Documents"]] },
+  { label: "Services", items: [["work-orders", "My work orders"], ["bookings", "Bookings & amenities"], ["visits", "Visitor passes"], ["charges", "Charges & leases"]] },
+  { label: "Updates", items: [["notices", "Announcements"]] },
+];
+
+function propertyHref(tab) {
+  const query = currentQuery();
+  query.set("tab", tab);
+  return `#/properties?${query.toString()}`;
 }
 
-export function sectionHeader(title, description, active, actions = [], ...rest) {
-  const customTabs = Array.isArray(rest[0]) && rest[0].every((item) => Array.isArray(item));
-  const items = customTabs ? rest.shift() : TABS;
-  return [pageHeader(title, description, actions), tabs(active, items), ...rest];
+export function propertyMenu(active, groups = PROPERTY_GROUPS) {
+  return h("aside", { class: "property-menu", "aria-label": "Property sections" }, h("div", { class: "property-menu-head" }, icon("building"), h("strong", {}, "Property workspace")), groups.map((group) => {
+    const containsActive = group.items.some(([key]) => key === active);
+    return h("details", { class: "property-menu-group", open: containsActive }, h("summary", {}, group.label), h("div", { class: "property-menu-links" }, group.items.map(([key, text]) => h("a", {
+      href: propertyHref(key),
+      class: active === key ? "active" : "",
+      "aria-current": active === key ? "page" : null,
+    }, text))));
+  }));
+}
+
+export function sectionHeader(title, description, active, actions = [], groupsOrContent = PROPERTY_GROUPS, ...rest) {
+  const isGroups = Array.isArray(groupsOrContent) && groupsOrContent.every((group) => group && Array.isArray(group.items));
+  const groups = isGroups ? groupsOrContent : PROPERTY_GROUPS;
+  const content = isGroups ? rest : [groupsOrContent, ...rest];
+  return [h("div", { class: "property-layout" },
+    propertyMenu(active, groups),
+    h("div", { class: "property-content" }, pageHeader(title, description, actions), ...content),
+  )];
+}
+
+export function tabs(active, items = PROPERTY_GROUPS.flatMap((group) => group.items)) {
+  return propertyMenu(active, [{ label: "Sections", items }]);
 }
 
 export async function chooseOrg(title, callback) {

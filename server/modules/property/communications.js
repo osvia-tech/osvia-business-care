@@ -8,13 +8,17 @@ import {
 } from "../../validate.js";
 import {
   ANNOUNCEMENT_PRIORITIES, AUDIENCES, assertOrgScope, auditWrite, orgFilter,
-  parentOrg, requirePropertyStaff, sameOrgId, today, writePatch,
+  parentOrg, requirePropertyStaff, residentForActor, sameOrgId, today, writePatch,
 } from "./common.js";
 
 const ANNOUNCEMENT_SELECT = `
   SELECT a.*, p.name AS property_name, u.unit_number FROM announcements a
   LEFT JOIN properties p ON p.id = a.property_id LEFT JOIN property_units u ON u.id = a.unit_id
 `;
+
+function announcementReference(id) {
+  return `AN-${String(id).padStart(6, "0")}`;
+}
 
 function mapAnnouncement(row) {
   return {
@@ -38,14 +42,7 @@ function audienceAllowed(row, actor, resident) {
 }
 
 function residentFor(ctx) {
-  const resident = ctx.db.prepare(`SELECT r.*, p.id AS property_id, p.name AS property_name, u.unit_number
-    FROM property_residents r JOIN property_units u ON u.id = r.unit_id
-    JOIN property_floors f ON f.id = u.floor_id JOIN property_buildings b ON b.id = f.building_id
-    JOIN properties p ON p.id = b.property_id
-    WHERE r.organization_id = ? AND lower(r.email) = lower(?) AND r.status = 'active' AND u.active = 1 AND p.active = 1
-    ORDER BY r.id LIMIT 1`).get(ctx.actor.organizationId, ctx.actor.email);
-  if (!resident) throw new HttpError(404, "No active residence record matches your account email.");
-  return resident;
+  return residentForActor(ctx.db, ctx.actor);
 }
 
 function listAnnouncements(ctx) {
@@ -73,7 +70,7 @@ function listAnnouncements(ctx) {
   const items = visible.slice(offset, offset + limit).map(mapAnnouncement);
   if (!isStaff(ctx.actor)) {
     return {
-      items: items.map(({ id, organizationId, propertyId, unitId, createdBy, ...publicFields }) => publicFields),
+      items: items.map(({ id, organizationId, propertyId, unitId, createdBy, ...publicFields }) => ({ reference: announcementReference(id), ...publicFields })),
       page, pageSize: limit, total,
     };
   }
@@ -136,7 +133,11 @@ function updateAnnouncement(ctx) {
 function recordReceipt(ctx) {
   if (isStaff(ctx.actor)) throw new HttpError(403, "Resident access only.");
   const resident = residentFor(ctx);
-  const announcement = ctx.db.prepare("SELECT * FROM announcements WHERE id = ?").get(ctx.params.id);
+  const reference = ctx.url.searchParams.get("reference");
+  const rawId = reference ? /^AN-(\d{6,})$/.exec(reference)?.[1] : ctx.params.id;
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "Choose an announcement to mark as read.");
+  const announcement = ctx.db.prepare("SELECT * FROM announcements WHERE id = ?").get(id);
   if (!announcement || announcement.organization_id !== ctx.actor.organizationId) throw new HttpError(404, "Announcement not found.");
   if (!audienceAllowed(announcement, ctx.actor, resident)) throw new HttpError(404, "Announcement not found.");
   ctx.db.prepare(`INSERT INTO announcement_receipts (organization_id, announcement_id, user_id, read_at)
@@ -162,19 +163,22 @@ function residentDashboard(ctx) {
   const passes = ctx.db.prepare(`SELECT visitor_name, pass_code, valid_from, valid_until, status FROM visitor_passes
     WHERE organization_id = ? AND resident_id = ? AND valid_until >= ? ORDER BY valid_from LIMIT 20`).all(org, resident.id, nowIso())
     .map((row) => ({ visitorName: row.visitor_name, passCode: row.pass_code, validFrom: row.valid_from, validUntil: row.valid_until, status: row.status }));
+  const amenities = ctx.db.prepare(`SELECT id, name, capacity, opening_hours, fee_ugx, rules FROM amenities
+    WHERE organization_id = ? AND property_id = ? AND active = 1 ORDER BY name LIMIT 50`).all(org, resident.property_id)
+    .map((row) => ({ reference: `AM-${String(row.id).padStart(6, "0")}`, name: row.name, capacity: row.capacity, openingHours: row.opening_hours || "", feeUgx: row.fee_ugx, rules: row.rules || "" }));
   const documents = ctx.db.prepare(`SELECT d.title, d.category, d.reference, d.expires_at FROM property_documents d
     WHERE d.organization_id = ? AND d.access_role IN ('community','resident','public')
       AND (d.unit_id IS NULL OR d.unit_id = ?) ORDER BY d.title LIMIT 20`).all(org, resident.unit_id)
     .map((row) => ({ title: row.title, category: row.category, reference: row.reference || "", expiresAt: row.expires_at }));
-  const announcements = ctx.db.prepare(`SELECT title, body, priority, publish_at, expires_at, audience, unit_id FROM announcements
+  const announcements = ctx.db.prepare(`SELECT id, title, body, priority, publish_at, expires_at, audience, unit_id FROM announcements
     WHERE organization_id = ? AND publish_at <= ? AND (expires_at IS NULL OR expires_at >= ?)
     ORDER BY pinned DESC, publish_at DESC LIMIT 50`).all(org, nowIso(), nowIso())
     .filter((row) => audienceAllowed(row, ctx.actor, resident))
     .slice(0, 20)
-    .map((row) => ({ title: row.title, body: row.body, priority: row.priority, publishedAt: row.publish_at, expiresAt: row.expires_at }));
+    .map((row) => ({ reference: announcementReference(row.id), title: row.title, body: row.body, priority: row.priority, publishedAt: row.publish_at, expiresAt: row.expires_at }));
   return {
     asOf: today(), propertyName: resident.property_name, unitNumber: resident.unit_number,
-    residentName: resident.name, leases, charges, bookings, passes, documents, announcements,
+    residentName: resident.name, leases, charges, bookings, passes, amenities, documents, announcements,
   };
 }
 
@@ -182,6 +186,7 @@ export const routes = [
   ["GET", "/api/property/communications/announcements", listAnnouncements],
   ["GET", "/api/property/communications/dashboard", residentDashboard],
   ["POST", "/api/property/communications/announcements", createAnnouncement],
+  ["POST", "/api/property/communications/announcements/receipt", recordReceipt],
   ["POST", "/api/property/communications/announcements/:id/receipt", recordReceipt],
   ["PATCH", "/api/property/communications/announcements/:id", updateAnnouncement],
 ];

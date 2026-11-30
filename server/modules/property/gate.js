@@ -2,13 +2,14 @@ import { randomId } from "../../security.js";
 import { HttpError } from "../../errors.js";
 import { reply } from "../../http.js";
 import { transaction } from "../../db.js";
+import { notifyUsers, staffIds } from "../../notify.js";
 import {
   assertDateTime, assertEnum, assertId, assertText, likePattern, nullableText,
   nowIso, pageParams,
 } from "../../validate.js";
 import {
   GATE_DIRECTIONS, GATE_STATUSES, VISITOR_STATUSES, assertOrgScope, auditWrite,
-  orgFilter, parentOrg, requirePropertyStaff, sameOrgId,
+  orgFilter, parentOrg, requirePropertyStaff, residentForActor, sameOrgId,
 } from "./common.js";
 
 function passCode(db, organizationId) {
@@ -280,6 +281,38 @@ function gateSummary(ctx) {
   };
 }
 
+function residentPassRequest(ctx) {
+  const resident = residentForActor(ctx.db, ctx.actor);
+  const validFrom = assertDateTime(ctx.body.validFrom, "Valid from");
+  const validUntil = assertDateTime(ctx.body.validUntil, "Valid until");
+  if (validUntil < validFrom) throw new HttpError(400, "Valid until must be on or after valid from.");
+  if (Date.parse(validUntil) - Date.parse(validFrom) > 30 * 86400000) throw new HttpError(400, "A visitor pass may cover at most 30 days.");
+  const code = passCode(ctx.db, ctx.actor.organizationId);
+  const watchlistHit = ctx.db.prepare(`SELECT 1 FROM watchlist WHERE organization_id = ? AND status = 'active'
+    AND (lower(subject_name) = lower(?) OR (phone IS NOT NULL AND phone = ?))`)
+    .get(ctx.actor.organizationId, String(ctx.body.visitorName || "").trim(), ctx.body.visitorPhone || null);
+  const status = watchlistHit ? "refused" : "planned";
+  const now = nowIso();
+  const info = ctx.db.prepare(`INSERT INTO visitor_passes (organization_id, property_id, resident_id, visitor_name, visitor_phone,
+    vehicle_plate, purpose, valid_from, valid_until, expected_at, pass_code, status, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    ctx.actor.organizationId, resident.property_id, resident.id,
+    assertText(ctx.body.visitorName, "Visitor name", 120), nullableText(ctx.body.visitorPhone, 40, "Visitor phone"),
+    nullableText(ctx.body.vehiclePlate, 40, "Vehicle plate"), nullableText(ctx.body.purpose, 300, "Purpose"),
+    validFrom, validUntil, ctx.body.expectedAt ? assertDateTime(ctx.body.expectedAt, "Expected at") : null,
+    code, status, ctx.actor.id, now, now,
+  );
+  const id = Number(info.lastInsertRowid);
+  auditWrite(ctx, "property.visitor.request", "visitor_pass", id, ctx.actor.organizationId, { propertyId: resident.property_id, watchlistHit: Boolean(watchlistHit) });
+  const recipients = staffIds(ctx.db, ["admin"]);
+  if (recipients.length) notifyUsers(ctx.db, recipients, {
+    title: watchlistHit ? `Visitor pass refused: ${ctx.body.visitorName}` : `Visitor pass requested: ${ctx.body.visitorName}`,
+    body: `Unit ${resident.unit_number} · ${validFrom} → ${validUntil}`.slice(0, 500),
+    kind: "property", link: "properties?tab=gate", marker: `property-visitor-request:${id}`,
+  });
+  return reply(201, { passCode: code, status, validFrom, validUntil });
+}
+
 export const routes = [
   ["GET", "/api/property/gate/passes", listPasses],
   ["GET", "/api/property/gate/logs", listGateLogs],
@@ -288,6 +321,7 @@ export const routes = [
   ["GET", "/api/property/gate/scans", listScans],
   ["GET", "/api/property/gate/summary", gateSummary],
   ["POST", "/api/property/gate/passes", createPass],
+  ["POST", "/api/property/gate/requests", residentPassRequest],
   ["POST", "/api/property/gate/logs", createGateLog],
   ["POST", "/api/property/gate/watchlist", createWatchlist],
   ["POST", "/api/property/gate/checkpoints", createCheckpoint],
