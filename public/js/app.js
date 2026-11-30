@@ -102,6 +102,7 @@ function applyTheme(theme) {
 applyTheme(localStorage.getItem("osvia-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 
 let shell = null;
+let pageCleanup = null;
 
 function buildShell() {
   const main = h("main", { id: "main", class: "main", tabindex: "-1" });
@@ -206,6 +207,12 @@ async function route({ silent = false } = {}) {
   } else if (document.querySelector("dialog.modal")) {
     return;
   }
+  if (!silent && pageCleanup) {
+    try {
+      pageCleanup();
+    } catch { /* a page may already have been removed */ }
+    pageCleanup = null;
+  }
   const path = parseHash();
   if (path.startsWith("invite/")) return invitePage(root, path.slice(7), boot);
   if (!state.me) {
@@ -256,7 +263,8 @@ async function route({ silent = false } = {}) {
     return;
   }
   try {
-    await (match.id ? match.handler(shell.main, match.id) : match.handler(shell.main, currentQuery()));
+    const result = await (match.id ? match.handler(shell.main, match.id) : match.handler(shell.main, currentQuery()));
+    pageCleanup = typeof result?.destroy === "function" ? result.destroy : null;
     const title = shell.main.querySelector("h1")?.textContent?.trim();
     if (title && title !== "Page not found" && title !== "Not available") {
       rememberVisit({ href: location.hash, label: title, hint: NAV.find((item) => item.path === match.base)?.label || "Page" });

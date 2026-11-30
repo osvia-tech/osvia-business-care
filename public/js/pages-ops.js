@@ -35,7 +35,7 @@ export async function monitoringPage(main) {
           stat("Check success · 24 h", checks.availabilityPercent === null ? "No checks" : `${checks.availabilityPercent}%`, { tone: checks.availabilityPercent === null ? "" : checks.availabilityPercent >= 99 ? "ok" : checks.availabilityPercent >= 95 ? "warn" : "bad", hint: `${checks.successful} / ${checks.total} successful checks` }),
           stat("Average response · 24 h", checks.averageResponseMs === null ? "—" : `${checks.averageResponseMs} ms`, { hint: "Successful checks with a response time" }),
           stat("Open monitor incidents", data.openMonitorIncidents, { tone: data.openMonitorIncidents ? "bad" : "ok", hint: "Device and Bluetooth sensor incidents excluded" }),
-          stat("Bluetooth sensors", data.bleSensors?.active ?? 0, { tone: data.bleSensors?.openAlerts ? "bad" : "ok", hint: `${data.bleSensors?.fresh ?? 0} with a reading in the last 15 minutes · ${data.bleSensors?.openAlerts ?? 0} alert(s)` }),
+          stat("Bluetooth sensors", data.bleSensors?.active ?? 0, { tone: data.bleSensors?.openAlerts ? "bad" : "ok", hint: `${data.bleSensors?.auto ?? 0} automatic · ${data.bleSensors?.fresh ?? 0} with a reading in the last 15 minutes · ${data.bleSensors?.openAlerts ?? 0} alert(s)` }),
           stat("TLS certificates at risk", `${certs.expired} expired · ${certs.expiringWithin30Days} due soon`, { tone: certs.expired ? "bad" : certs.expiringWithin30Days ? "warn" : "ok", hint: "Recorded monitor certificate expiries only" }),
           stat("Monitoring runner", badge(data.runner.status), { tone: runnerTone, hint: data.runner.checkedAt ? `Updated ${fmtRelative(data.runner.checkedAt)}` : data.runner.detail })),
         h("p", { class: "muted small monitor-runner-note" }, `Runner: ${data.runner.detail}${data.lastCheckedAt ? ` · Latest monitor check ${fmtDateTime(data.lastCheckedAt)}` : " · No monitor checks recorded"}`));
@@ -65,13 +65,14 @@ export async function monitoringPage(main) {
   let ble = null;
   const refreshAll = () => Promise.all([table.refresh(), loadSummary(), ble?.refresh()].filter(Boolean));
   ble = await bleMonitoringSection(refreshAll);
-  clear(main, pageHeader("Monitoring", "Server-side availability probes, read-only Bluetooth sensor readings, incidents, certificate expiry, and check-runner health. These probes are not full endpoint CPU, disk, or network telemetry.", [
+  clear(main, pageHeader("Monitoring", "Server-side availability probes plus read-only Bluetooth sensor readings, incidents, certificate expiry, and check-runner health. Automatic BLE readings need this page open and one browser pairing per page session; these probes are not full endpoint CPU, disk, or network telemetry.", [
     staff ? button("Maintenance windows", () => { location.hash = "#/maintenance-windows"; }, { kind: "ghost", iconName: "calendar" }) : null,
     staff ? button("Refresh", refreshAll, { kind: "ghost", iconName: "refresh" }) : null,
     staff ? ble.actions[0] : null,
     staff ? button("Add monitor", () => monitorDialog(null, () => { table.refresh(); loadSummary(); }), { kind: "primary", iconName: "plus" }) : null,
   ]), summary, table.el, ble.el);
   loadSummary();
+  return ble;
 }
 
 function websiteDialog(monitor, onDone) {

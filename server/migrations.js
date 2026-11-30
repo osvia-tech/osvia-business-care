@@ -1,3 +1,4 @@
+import { up as bleAutoMonitoringUp } from "./migrations/ble-auto-monitoring.js";
 import { up as bleMonitoringUp } from "./migrations/ble-monitoring.js";
 import { up as billingLinksUp } from "./migrations/billing-links.js";
 import { up as propertyOperationsUp } from "./migrations/property-operations.js";
@@ -974,6 +975,10 @@ export const MIGRATIONS = [
   {
     version: 17,
     up: bleMonitoringUp,
+  },
+  {
+    version: 18,
+    up: bleAutoMonitoringUp,
   },
 ];
 

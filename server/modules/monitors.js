@@ -246,13 +246,15 @@ function monitoringSummary({ db, actor, url }) {
   const ble = db.prepare(`
     SELECT COUNT(*) AS total,
       SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN active = 1 AND auto_read = 1 THEN 1 ELSE 0 END) AS auto,
       SUM(CASE WHEN active = 1 AND last_reading_at IS NOT NULL AND datetime(last_reading_at) >= datetime('now', '-15 minutes') THEN 1 ELSE 0 END) AS fresh,
-      (SELECT COUNT(*) FROM incidents i WHERE i.ble_sensor_id IS NOT NULL AND i.status = 'open') AS openAlerts
-    FROM ble_sensors
-  `).get();
+      (SELECT COUNT(*) FROM incidents i WHERE i.ble_sensor_id IS NOT NULL AND i.status = 'open'
+        AND (@organizationId IS NULL OR i.organization_id = @organizationId)) AS openAlerts
+    FROM ble_sensors WHERE @organizationId IS NULL OR organization_id = @organizationId
+  `).get({ organizationId });
   return {
     monitors: counts,
-    bleSensors: { total: ble.total || 0, active: ble.active || 0, fresh: ble.fresh || 0, openAlerts: ble.openAlerts || 0 },
+    bleSensors: { total: ble.total || 0, active: ble.active || 0, auto: ble.auto || 0, fresh: ble.fresh || 0, openAlerts: ble.openAlerts || 0 },
     checks24h: { total: checks.total, successful: checks.successful, availabilityPercent: checks.total ? Math.round((checks.successful / checks.total) * 10000) / 100 : null, averageResponseMs: checks.average_response_ms == null ? null : Math.round(checks.average_response_ms) },
     openMonitorIncidents,
     certificates: { expired: certs.expired || 0, expiringWithin30Days: certs.expiring || 0 },

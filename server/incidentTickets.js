@@ -38,7 +38,7 @@ export function ticketForIncident(db, incident, { force = false } = {}) {
   if (!org || !actorId) return null;
 
   const priority = PRIORITY_BY_SEVERITY[incident.severity] || "normal";
-  const category = incident.device_id || incident.monitor_id ? "availability" : "other";
+  const category = incident.device_id || incident.monitor_id || incident.ble_sensor_id ? "availability" : "other";
   const policy = findPolicy(db, org.subscription_status === "active" ? org.plan_id : null, priority, category);
   const now = nowIso();
   const due = deadlinesFor(db, policy, now);
