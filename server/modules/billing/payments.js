@@ -55,11 +55,16 @@ function recordPayment({ db, actor, body }) {
   let invoiceId = null;
   if (body.invoiceId) {
     invoiceId = assertId(body.invoiceId, "Invoice");
-    const invoice = db.prepare("SELECT * FROM invoices WHERE id = ? AND organization_id = ?").get(invoiceId, organizationId);
+    const invoice = db.prepare(`${INVOICE_SELECT} WHERE i.id = ? AND i.organization_id = ?`).get(invoiceId, organizationId);
     if (!invoice) throw new HttpError(400, "That invoice belongs to another organization.");
     if (invoice.status !== "issued") throw new HttpError(400, "That invoice is not awaiting payment.");
   }
   const amount = assertInt(body.amount, "Amount", 1, 1_000_000_000);
+  if (invoiceId) {
+    const invoice = db.prepare(`${INVOICE_SELECT} WHERE i.id = ?`).get(invoiceId);
+    const balance = Math.max(0, invoice.amount - invoice.paid_amount);
+    if (amount > balance) throw new HttpError(400, `Enter ${money(balance)} or less for this invoice. Partial payments are accepted.`);
+  }
   const method = assertEnum(body.method, PAYMENT_METHODS, "payment method");
   const reference = assertText(body.reference, "Transaction reference", 120);
   if (db.prepare("SELECT 1 FROM payments WHERE organization_id = ? AND method = ? AND reference = ? AND status != 'rejected'").get(organizationId, method, reference)) {
@@ -75,7 +80,7 @@ function recordPayment({ db, actor, body }) {
     notifyUsers(db, staffIds(db, ["admin"]), { title: "Payment awaiting verification", body: `${money(amount)} by ${method.replaceAll("_", " ")}, reference ${reference}.`, kind: "billing", link: "billing" });
     return paymentId;
   });
-  return reply(201, { payment: mapPayment(db.prepare(`${PAYMENT_SELECT} WHERE p.id = ?`).get(id)), message: "Recorded as pending. OSVIA will verify it against the bank or mobile-money statement." });
+  return reply(201, { payment: mapPayment(db.prepare(`${PAYMENT_SELECT} WHERE p.id = ?`).get(id)), message: "Recorded as pending. OSVIA will verify it against its payment records." });
 }
 
 function verifyPayment({ db, actor, params, body }) {
@@ -91,6 +96,10 @@ function verifyPayment({ db, actor, params, body }) {
     audit(db, actor.id, "payment.verify", "payment", row.id, row.organization_id, { amount: row.amount_ugx, reason: note, changes: { status: ["pending", "verified"] } }, actor.ip);
     if (row.invoice_id) {
       const invoice = db.prepare(`${INVOICE_SELECT} WHERE i.id = ?`).get(row.invoice_id);
+      const otherVerified = db.prepare("SELECT COALESCE(SUM(amount_ugx), 0) AS n FROM payments WHERE invoice_id = ? AND status = 'verified' AND id != ?").get(row.invoice_id, row.id).n;
+      if (otherVerified + row.amount_ugx > invoice.amount) {
+        throw new HttpError(400, "This payment would put the invoice above its total. Reject it and ask for the correct amount.");
+      }
       if (invoice.status === "issued" && invoice.paid_amount >= invoice.amount) {
         db.prepare("UPDATE invoices SET status = 'paid', paid_at = ? WHERE id = ?").run(now, invoice.id);
         const paidCharges = db.prepare("UPDATE property_charges SET status = 'paid', updated_at = ? WHERE invoice_id = ? AND organization_id = ? AND status = 'issued'").run(now, invoice.id, invoice.organization_id).changes;

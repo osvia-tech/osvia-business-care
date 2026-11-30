@@ -50,6 +50,10 @@ export function hashToken(token) {
   return createHash("sha256").update(String(token)).digest("hex");
 }
 
+export function fingerprint(value) {
+  return createHmac("sha256", key()).update(String(value ?? "")).digest("hex");
+}
+
 export function tokensMatch(left, right) {
   const a = Buffer.from(String(left || ""));
   const b = Buffer.from(String(right || ""));

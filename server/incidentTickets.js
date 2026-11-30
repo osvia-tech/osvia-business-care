@@ -43,9 +43,11 @@ export function ticketForIncident(db, incident, { force = false } = {}) {
   const now = nowIso();
   const due = deadlinesFor(db, policy, now);
   const assignedTo = primaryTechnician(db, org.id);
-  const sourceDetail = incident.device_id
-    ? `Device ID ${incident.device_id}`
-    : incident.monitor_id ? `Monitor ID ${incident.monitor_id}` : "Manually reported";
+  const bleSensor = incident.ble_sensor_id ? db.prepare("SELECT reference, name FROM ble_sensors WHERE id = ?").get(incident.ble_sensor_id) : null;
+  const sourceDetail = bleSensor
+    ? `Bluetooth sensor ${bleSensor.reference} (${bleSensor.name})`
+    : incident.device_id ? `Device ID ${incident.device_id}`
+      : incident.monitor_id ? `Monitor ID ${incident.monitor_id}` : "Manually reported";
 
   const info = db.prepare(`
     INSERT INTO tickets (

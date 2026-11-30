@@ -64,6 +64,9 @@ describe("billing and property charges", () => {
     assert.equal(invoice.amount, 400000);
     assert.equal(invoice.linkedCharges, 2);
     assert.equal(invoice.planName, "", "property invoices do not claim a service plan");
+    const uninvoiced = await ctx.admin.get("/api/property/utilities/charges?status=issued&uninvoiced=1&limit=100");
+    assert.equal(uninvoiced.status, 200);
+    assert.equal(uninvoiced.data.items.some((charge) => seed.issuedIds.includes(charge.id)), false, "invoiced charges are excluded from the picker");
 
     const linked = env.db.prepare("SELECT status, invoice_id FROM property_charges WHERE id IN (?, ?) ORDER BY id").all(...seed.issuedIds);
     assert.ok(linked.every((row) => row.invoice_id === invoice.id && row.status === "issued"));
@@ -105,6 +108,14 @@ describe("billing and property charges", () => {
     const partialVerify = await ctx.admin.post(`/api/payments/${partial.data.payment.id}/verify`, { confirmReceived: true, reconciliationNote: "MoMo statement line 3" });
     assert.equal(partialVerify.status, 200);
     assert.equal(env.db.prepare("SELECT status FROM invoices WHERE id = ?").get(invoice.id).status, "issued");
+    const overBalance = await ctx.custB.post("/api/payments", { invoiceId: invoice.id, amount: 50001, method: "mobile_money_manual", reference: "BRAVO-OVER-1" });
+    assert.equal(overBalance.status, 400);
+    const forgedOverpayment = Number(env.db.prepare(`
+      INSERT INTO payments (organization_id, invoice_id, amount_ugx, currency, method, reference, status, recorded_by, created_at)
+      VALUES (?, ?, 50000, 'UGX', 'cash', 'BRAVO-OVER-2', 'pending', ?, ?)
+    `).run(ctx.orgB, invoice.id, (await ctx.admin.get("/api/me")).data.user.id, new Date().toISOString()).lastInsertRowid);
+    const blockedVerify = await ctx.admin.post(`/api/payments/${forgedOverpayment}/verify`, { confirmReceived: true, reconciliationNote: "Cash counted twice" });
+    assert.equal(blockedVerify.status, 400);
 
     const balance = await ctx.custB.post("/api/payments", { invoiceId: invoice.id, amount: 30000, method: "mobile_money_manual", reference: "BRAVO-BALANCE-1" });
     assert.equal(balance.status, 201);

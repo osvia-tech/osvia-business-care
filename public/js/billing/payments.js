@@ -7,9 +7,9 @@ import { METHOD_LABELS } from "./shared.js";
 export function paymentDialog(invoice, onDone, organizationId = null) {
   formDialog("Report a payment", [
     { type: "note", label: "Tell OSVIA about a payment you made. It stays pending until OSVIA confirms the money arrived; this form does not move any money." },
-    { name: "amount", label: "Amount (UGX)", type: "number", required: true, min: 1, value: invoice?.balance ?? "" },
+    { name: "amount", label: "Amount (UGX)", type: "number", required: true, min: 1, maxValue: invoice?.balance ?? undefined, value: invoice?.balance ?? "", help: invoice ? `The outstanding balance is ${money(invoice.balance, invoice.currency)}. Partial payments are accepted.` : null },
     { name: "method", label: "How you paid", type: "select", options: PAYMENT_METHODS.map((method) => [method, METHOD_LABELS[method] || label(method)]) },
-    { name: "reference", label: "Transaction reference", required: true, max: 120, help: "The mobile-money transaction ID or bank reference." },
+    { name: "reference", label: "Payment reference", required: true, max: 120, help: "Use the reference shown by your bank, mobile-money provider, or payment receipt." },
     { name: "note", label: "Note", max: 500 },
   ], async (values, close) => {
     await api("POST", "/api/payments", { ...values, invoiceId: invoice?.id, organizationId });
@@ -21,10 +21,11 @@ export function paymentDialog(invoice, onDone, organizationId = null) {
 
 function verifyDialog(payment, onDone) {
   formDialog("Verify payment", [
-    { type: "note", label: `${money(payment.amount, payment.currency)} by ${METHOD_LABELS[payment.method] || label(payment.method)}, reference ${payment.reference}, from ${payment.organizationName}. Verify only after you find this amount and reference in the OSVIA bank or mobile-money statement. Verified payments cannot be changed.` },
-    { name: "confirmReceived", label: "I found this money in the OSVIA statement", type: "checkbox" },
-    { name: "reconciliationNote", label: "Where you matched it", required: true, max: 500, placeholder: "e.g. MTN MoMo statement 12 Oct, line 14" },
+    { type: "note", label: `${money(payment.amount, payment.currency)} by ${METHOD_LABELS[payment.method] || label(payment.method)}, reference ${payment.reference}, from ${payment.organizationName}. Verify only after you match this amount and reference to OSVIA's payment records. Verified payments cannot be changed.` },
+    { name: "confirmReceived", label: "I matched this payment to OSVIA's records", type: "checkbox" },
+    { name: "reconciliationNote", label: "Where you matched it", required: true, max: 500, placeholder: "e.g. Bank statement 12 Oct, line 14" },
   ], async (values, close) => {
+    if (!values.confirmReceived) throw new Error("Confirm that you matched this payment before verifying it.");
     await api("POST", `/api/payments/${payment.id}/verify`, values);
     close();
     toast("Payment verified.");

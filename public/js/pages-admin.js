@@ -327,7 +327,7 @@ function auditSummaryCard() {
         stat("Without a reason", s.privileged.withoutReason)),
       h("p", { class: "muted small" }, s.lastEventAt ? `Latest event ${fmtRelative(s.lastEventAt)}.` : "No events recorded in this view yet."),
       top.length ? h("ul", { class: "mini-list" }, top) : null);
-  }).catch((error) => clear(body, errorBox(error?.message || "Audit summary unavailable")));
+  }).catch((error) => clear(body, errorBox(error)));
   return panel;
 }
 
@@ -362,12 +362,16 @@ export function auditPage(main) {
 }
 
 export async function settingsPage(main, query) {
-  const tab = query.get("tab") || "general";
+  const tabFns = { general: generalSettings, sla: slaSettings, holidays: holidaySettings, system: systemSettings, ai: aiProviderSettings, backups: backupSettings };
+  let tab = query.get("tab") || "general";
+  if (!tabFns[tab]) {
+    tab = "general";
+    history.replaceState(null, "", "#/settings");
+  }
   const tabs = h("nav", { class: "tabs" }, [["general", "General"], ["sla", "SLA policies"], ["holidays", "Holidays"], ["system", "System health"], ["ai", "AI provider"], ["backups", "Backups"]].map(([key, text]) => h("a", { href: `#/settings${key === "general" ? "" : `?tab=${key}`}`, class: tab === key ? "active" : "" }, text)));
   const body = h("div");
   clear(main, pageHeader("Settings"), tabs, body);
-  const tabFns = { general: generalSettings, sla: slaSettings, holidays: holidaySettings, system: systemSettings, ai: aiProviderSettings, backups: backupSettings };
-  await (tabFns[tab] || generalSettings)(body);
+  await tabFns[tab](body);
 }
 
 async function generalSettings(body) {
@@ -515,15 +519,16 @@ async function systemSettings(body) {
         ["MeshCentral", s.meshConfigured ? "Configured" : "Not configured"],
       ]),
       isRole("admin") ? h("p", { class: "muted small" }, s.staffMfaRequired
-        ? "Turn this off if you need to sign in with email and password only. Turn it on again when you want the extra check."
-        : "Turn this on when you want staff sign-in to ask for an authenticator code.") : null,
+        ? "Staff must enrol an authenticator to use the portal. Turning this off lowers security: email and password alone would be enough."
+        : "Staff can enrol an authenticator, but email and password alone are currently enough. Turn this on for stronger sign-in.") : null,
       isRole("admin") ? button(s.staffMfaRequired ? "Turn off extra sign-in check" : "Require authenticator at sign-in", async () => {
+        if (s.staffMfaRequired && !(await confirmDialog("Turn off the extra sign-in check?", "This lets staff sign in with only their email and password. OSVIA does not recommend this. Continue?", { danger: true, confirmLabel: "Turn it off" }))) return;
         await api("PATCH", "/api/settings", { staff_mfa_required: s.staffMfaRequired ? "0" : "1" });
-        toast(s.staffMfaRequired ? "Extra sign-in check is off. Email and password are enough." : "Extra sign-in check is on. Staff must use an authenticator code.");
+        toast(s.staffMfaRequired ? "Extra sign-in check is off. Sign-in is less secure." : "Extra sign-in check is on. Staff must use an authenticator code.");
         systemSettings(body);
-      }, { kind: s.staffMfaRequired ? "ghost" : "primary" }) : null,
+      }, { kind: s.staffMfaRequired ? "ghost danger-text" : "primary" }) : null,
     ]),
-    card("Email queue", [definitionList(Object.entries(s.outbox).map(([k, v]) => [label(k), v])), s.recentEmailErrors.length ? h("div", { class: "table-scroll" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["When", "To", "Subject", "Attempts", "Error"].map((t) => h("th", {}, t)))), h("tbody", {}, s.recentEmailErrors.map((e) => h("tr", {}, h("td", {}, fmtDateTime(e.created_at)), h("td", {}, e.to_email), h("td", {}, e.subject), h("td", {}, e.attempts), h("td", {}, e.last_error)))))) : null]));
+    card("Email queue", [definitionList(Object.entries(s.outbox).map(([k, v]) => [label(k), v])), s.recentEmailErrors.length ? h("div", { class: "table-scroll" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["When", "To", "Subject", "Attempts", "Error"].map((t) => h("th", {}, t)))), h("tbody", {}, s.recentEmailErrors.map((e) => h("tr", {}, h("td", {}, fmtDateTime(e.created_at)), h("td", {}, e.to_email), h("td", {}, e.subject), h("td", {}, e.attempts), h("td", {}, e.last_error)))))) : empty("No recent email errors", "Failed delivery attempts appear here when email is configured.")]));
 }
 
 async function backupSettings(body) {

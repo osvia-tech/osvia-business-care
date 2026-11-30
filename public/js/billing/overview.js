@@ -19,7 +19,7 @@ export function overviewSection(summary) {
       stats,
       card("Your billing at a glance", [
         h("p", {}, summary.subscriptionStatus === "active" ? h("span", {}, badge("active"), " Your service plan is active.") : h("span", {}, badge(summary.subscriptionStatus || "unpaid"), " OSVIA activates the plan after a payment is verified.")),
-        h("p", { class: "muted" }, "Invoices cover your IT service plan. Property charges cover rent, levies and utilities recorded for your unit. Both are paid by bank transfer or mobile money and confirmed manually by OSVIA."),
+        h("p", { class: "muted" }, "Invoices cover your IT service plan. Property charges cover rent, levies and utilities recorded for your unit. Report a payment with its proof or reference; OSVIA confirms every payment manually."),
         h("p", { class: "muted small" }, charges.count ? `${charges.count} property charge record(s) on file.` : "No property charge records on file."),
       ])),
     actions: [],

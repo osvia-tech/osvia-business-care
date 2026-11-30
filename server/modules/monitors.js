@@ -243,8 +243,16 @@ function monitoringSummary({ db, actor, url }) {
   const runner = db.prepare("SELECT status, detail, checked_at FROM integration_health WHERE name = 'monitor_runner'").get();
   let runnerStatus = runner?.status || "unknown";
   if (runnerStatus === "ok" && (!runner.checked_at || Date.now() - Date.parse(runner.checked_at) > 10 * 60000)) runnerStatus = "stale";
+  const ble = db.prepare(`
+    SELECT COUNT(*) AS total,
+      SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN active = 1 AND last_reading_at IS NOT NULL AND datetime(last_reading_at) >= datetime('now', '-15 minutes') THEN 1 ELSE 0 END) AS fresh,
+      (SELECT COUNT(*) FROM incidents i WHERE i.ble_sensor_id IS NOT NULL AND i.status = 'open') AS openAlerts
+    FROM ble_sensors
+  `).get();
   return {
     monitors: counts,
+    bleSensors: { total: ble.total || 0, active: ble.active || 0, fresh: ble.fresh || 0, openAlerts: ble.openAlerts || 0 },
     checks24h: { total: checks.total, successful: checks.successful, availabilityPercent: checks.total ? Math.round((checks.successful / checks.total) * 10000) / 100 : null, averageResponseMs: checks.average_response_ms == null ? null : Math.round(checks.average_response_ms) },
     openMonitorIncidents,
     certificates: { expired: certs.expired || 0, expiringWithin30Days: certs.expiring || 0 },
@@ -272,11 +280,12 @@ function remove({ db, actor, params }) {
 }
 
 const INCIDENT_SELECT = `
-  SELECT i.*, o.name AS organization_name, m.name AS monitor_name, d.name AS device_name,
+  SELECT i.*, o.name AS organization_name, m.name AS monitor_name, d.name AS device_name, bs.name AS ble_sensor_name,
          (SELECT t.id FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_id,
          (SELECT t.number FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_number,
          (SELECT t.status FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_status
-  FROM incidents i JOIN organizations o ON o.id = i.organization_id LEFT JOIN monitors m ON m.id = i.monitor_id LEFT JOIN devices d ON d.id = i.device_id
+  FROM incidents i JOIN organizations o ON o.id = i.organization_id
+  LEFT JOIN monitors m ON m.id = i.monitor_id LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN ble_sensors bs ON bs.id = i.ble_sensor_id
 `;
 
 function incidentScope(actor, url) {
@@ -286,7 +295,7 @@ function incidentScope(actor, url) {
     where.push("i.organization_id = ?", "i.customer_visible = 1");
     args.push(actor.organizationId);
     if (actor.role === "customer_user") {
-      where.push("(i.device_id IS NULL OR i.device_id IN (SELECT id FROM devices WHERE assigned_user_id = ?))");
+      where.push("(i.ble_sensor_id IS NOT NULL OR i.device_id IS NULL OR i.device_id IN (SELECT id FROM devices WHERE assigned_user_id = ?))");
       args.push(actor.id);
     }
   } else if (url?.searchParams.get("organizationId")) {
@@ -308,9 +317,12 @@ function mapIncident(row) {
     title: row.title,
     severity: row.severity,
     status: row.status,
-    source: row.monitor_id ? `Monitor: ${row.monitor_name}` : row.device_id ? `Device: ${row.device_name}` : "Reported by OSVIA",
+    source: row.ble_sensor_id ? `Bluetooth sensor: ${row.ble_sensor_name}`
+      : row.monitor_id ? `Monitor: ${row.monitor_name}`
+        : row.device_id ? `Device: ${row.device_name}` : "Reported by OSVIA",
     monitorId: row.monitor_id,
     deviceId: row.device_id,
+    bleSensorId: row.ble_sensor_id,
     customerVisible: row.customer_visible === 1,
     kind: row.kind || "availability",
     ticketId: row.ticket_id || null,

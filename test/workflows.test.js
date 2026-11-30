@@ -72,6 +72,9 @@ describe("authentication", () => {
     const good = await client.post("/api/login/mfa", { challenge: first.data.challenge, code: totpCode(ctx.adminSecret) });
     assert.equal(good.status, 200);
     assert.equal((await client.get("/api/dashboard")).status, 200);
+    const stolenStart = await client.post("/api/login", { email: "admin@osvia.test", password: PASSWORD });
+    const stolen = await client.call("POST", "/api/login/mfa", { challenge: stolenStart.data.challenge, code: totpCode(ctx.adminSecret) }, { headers: { "User-Agent": "another-browser" } });
+    assert.equal(stolen.status, 401, "an MFA challenge cannot be completed from a different browser");
   });
 
   test("staff MFA is optional globally while accounts that opt in keep a login challenge", async () => {

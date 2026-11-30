@@ -344,7 +344,8 @@ export function empty(title, text = "", action = null) {
 }
 
 export function errorBox(error, retry) {
-  return h("div", { class: "error-box", role: "alert" }, h("strong", {}, "This could not be loaded."), h("p", {}, error.message), retry ? button("Try again", retry, { kind: "ghost", iconName: "refresh" }) : null);
+  const detail = typeof error === "string" ? error : error?.message || "Something went wrong.";
+  return h("div", { class: "error-box", role: "alert" }, h("strong", {}, "This could not be loaded."), h("p", {}, detail), retry ? button("Try again", retry, { kind: "ghost", iconName: "refresh" }) : null);
 }
 
 export function card(title, body, { actions = null, cls = "" } = {}) {

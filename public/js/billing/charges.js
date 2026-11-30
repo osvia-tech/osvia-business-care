@@ -1,20 +1,24 @@
-import { api, badge, button, dataTable, formDialog, h, toast } from "../core.js";
+import { api, badge, button, dataTable, formDialog, h, orgOptions, toast } from "../core.js";
 import { moneyText } from "./shared.js";
 
 const CHARGE_TYPES = ["levy", "rent", "water", "electricity", "sinking_fund", "penalty", "other"];
 
 export async function invoiceChargesDialog(onDone) {
-  const data = await api("GET", "/api/property/utilities/charges?status=issued&limit=100");
+  const [data, organizations] = await Promise.all([
+    api("GET", "/api/property/utilities/charges?status=issued&uninvoiced=1&limit=100"),
+    orgOptions(),
+  ]);
   if (!data.items.length) {
-    toast("There are no issued property charges to invoice.");
+    toast("There are no issued property charges waiting to be invoiced.");
     return;
   }
   const fields = [
-    { type: "note", label: "Select issued charges from one organization. Draft charges and charges already on an invoice are not listed." },
+    { type: "note", label: "Choose the organization, then select its charges. Draft charges and charges already on an invoice are not listed." },
+    { name: "organizationId", label: "Organization", type: "select", required: true, options: organizations },
     ...data.items.map((charge) => ({
       name: `charge_${charge.id}`,
       type: "checkbox",
-      label: `${charge.reference || charge.chargeType.replaceAll("_", " ")} · ${charge.propertyName}${charge.unitNumber ? ` / Unit ${charge.unitNumber}` : ""} · ${moneyText(charge.amountUgx)} · due ${charge.dueDate}`,
+      label: `${charge.organizationName} · ${charge.reference || charge.chargeType.replaceAll("_", " ")} · ${charge.propertyName}${charge.unitNumber ? ` / Unit ${charge.unitNumber}` : ""} · ${moneyText(charge.amountUgx)} · due ${charge.dueDate}`,
       value: false,
     })),
     { name: "description", label: "Invoice description (optional)", max: 300, full: true },
@@ -25,7 +29,11 @@ export async function invoiceChargesDialog(onDone) {
       .filter(([name, checked]) => name.startsWith("charge_") && checked === true)
       .map(([name]) => Number(name.slice("charge_".length)));
     if (!chargeIds.length) throw new Error("Select at least one charge.");
-    const organizationId = data.items.find((charge) => chargeIds.includes(charge.id))?.organizationId;
+    const organizationId = Number(values.organizationId);
+    if (!organizationId) throw new Error("Choose an organization.");
+    const selected = data.items.filter((charge) => chargeIds.includes(charge.id));
+    if (!selected.length) throw new Error("Select at least one charge.");
+    if (selected.some((charge) => charge.organizationId !== organizationId)) throw new Error("All selected charges must belong to the chosen organization.");
     const body = { organizationId, chargeIds };
     if (values.description) body.description = values.description;
     if (values.dueDate) body.dueDate = values.dueDate;

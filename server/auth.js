@@ -3,7 +3,7 @@ import { audit, transaction } from "./db.js";
 import { HttpError } from "./errors.js";
 import { clientIp, readCookie, reply, sessionCookie } from "./http.js";
 import { appUrl, notifyUsers, queueEmail, staffIds } from "./notify.js";
-import { hashPassword, hashToken, newTotpSecret, openSecret, passwordOk, randomId, sealSecret, tokensMatch, verifyTotp } from "./security.js";
+import { fingerprint, hashPassword, hashToken, newTotpSecret, openSecret, passwordOk, randomId, sealSecret, tokensMatch, verifyTotp } from "./security.js";
 import { assertEmail, assertEnum, assertPassword, assertText, nowIso, optionalText } from "./validate.js";
 
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -191,7 +191,10 @@ export function login(ctx) {
   db.prepare("DELETE FROM login_attempts WHERE bucket = ?").run(bucket);
   if (user.mfa_enabled === 1) {
     const challenge = randomId();
-    db.prepare("INSERT INTO mfa_challenges (id, user_id, expires_at) VALUES (?, ?, ?)").run(hashToken(challenge), user.id, new Date(Date.now() + 5 * 60000).toISOString());
+    db.prepare("INSERT INTO mfa_challenges (id, user_id, expires_at, ip_fingerprint, user_agent_fingerprint) VALUES (?, ?, ?, ?, ?)").run(
+      hashToken(challenge), user.id, new Date(Date.now() + 5 * 60000).toISOString(),
+      fingerprint(ip), fingerprint(req.headers?.["user-agent"] || ""),
+    );
     return { mfaRequired: true, challenge };
   }
   audit(db, user.id, "login.succeeded", "session", null, user.organization_id, null, ip);
@@ -205,6 +208,13 @@ export function loginMfa(ctx) {
   if (!challenge || challenge.expires_at < nowIso() || challenge.attempts >= 5) {
     if (challenge) db.prepare("DELETE FROM mfa_challenges WHERE id = ?").run(id);
     throw new HttpError(401, "The sign-in step expired. Sign in again.");
+  }
+  const boundIp = fingerprint(clientIp(req));
+  const boundAgent = fingerprint(req.headers?.["user-agent"] || "");
+  if ((challenge.ip_fingerprint && !tokensMatch(challenge.ip_fingerprint, boundIp)) || (challenge.user_agent_fingerprint && !tokensMatch(challenge.user_agent_fingerprint, boundAgent))) {
+    db.prepare("DELETE FROM mfa_challenges WHERE id = ?").run(id);
+    audit(db, challenge.user_id, "login.mfa_mismatch", "session", null, null, null, clientIp(req));
+    throw new HttpError(401, "The sign-in step was started on another browser or network. Sign in again.");
   }
   const user = db.prepare("SELECT * FROM users WHERE id = ? AND active = 1").get(challenge.user_id);
   if (!user || !verifyTotp(openSecret(user.mfa_secret), body.code)) {

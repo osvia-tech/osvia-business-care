@@ -131,6 +131,7 @@ function listCharges(ctx) {
   if (residentId) where.push("c.resident_id = ?"), args.push(assertId(residentId, "Resident"));
   const status = ctx.url.searchParams.get("status");
   if (status) where.push("c.status = ?"), args.push(assertEnum(status, CHARGE_STATUSES, "charge status"));
+  if (ctx.url.searchParams.get("uninvoiced") === "1") where.push("c.invoice_id IS NULL");
   const chargeType = ctx.url.searchParams.get("chargeType");
   if (chargeType) where.push("c.charge_type = ?"), args.push(assertEnum(chargeType, CHARGE_TYPES, "charge type"));
   if (ctx.url.searchParams.get("overdue") === "yes") where.push("c.status = 'issued' AND c.due_date < ?"), args.push(today());
@@ -141,10 +142,10 @@ function listCharges(ctx) {
   }
   const clause = `WHERE ${where.join(" AND ")}`;
   const total = ctx.db.prepare(`SELECT COUNT(*) AS n FROM property_charges c LEFT JOIN property_residents r ON r.id = c.resident_id LEFT JOIN properties p ON p.id = c.property_id ${clause}`).get(...args).n;
-  const items = ctx.db.prepare(`SELECT c.*, r.name AS resident_name, u.unit_number, p.name AS property_name FROM property_charges c
+  const items = ctx.db.prepare(`SELECT c.*, r.name AS resident_name, u.unit_number, p.name AS property_name, o.name AS organization_name FROM property_charges c
     LEFT JOIN property_residents r ON r.id = c.resident_id LEFT JOIN property_units u ON u.id = c.unit_id
-    JOIN properties p ON p.id = c.property_id ${clause} ORDER BY ${orderBy || "c.due_date DESC"}, c.id LIMIT ? OFFSET ?`).all(...args, limit, offset).map((row) => ({
-    id: row.id, organizationId: row.organization_id, propertyId: row.property_id, propertyName: row.property_name,
+    JOIN properties p ON p.id = c.property_id JOIN organizations o ON o.id = c.organization_id ${clause} ORDER BY ${orderBy || "c.due_date DESC"}, c.id LIMIT ? OFFSET ?`).all(...args, limit, offset).map((row) => ({
+    id: row.id, organizationId: row.organization_id, organizationName: row.organization_name, propertyId: row.property_id, propertyName: row.property_name,
     unitId: row.unit_id, unitNumber: row.unit_number || "", residentId: row.resident_id, residentName: row.resident_name || "",
     chargeType: row.charge_type, periodStart: row.period_start, periodEnd: row.period_end, amountUgx: row.amount_ugx,
     dueDate: row.due_date, basis: row.basis, status: row.status, reference: row.reference || "", notes: row.notes || "",

@@ -165,7 +165,7 @@ function invoicePdf({ db, actor, params, res }) {
     "",
     ...(charges.length ? [{ heading: "Property charges included" }, ...charges.map((charge) => `${charge.reference || charge.charge_type.replaceAll("_", " ")}  ${charge.period_start} to ${charge.period_end}  ${money(charge.amount_ugx)}`), ""] : []),
     ...(payments.length ? [{ heading: "Payments received" }, ...payments.map((payment) => `${payment.confirmed_at.slice(0, 10)}  ${money(payment.amount_ugx, payment.currency)}  ${payment.method.replaceAll("_", " ")}  ref ${payment.reference}`), ""] : []),
-    "Pay by bank transfer or mobile money and quote the invoice number as the reference.",
+    "Send your payment proof or reference and quote the invoice number.",
     "OSVIA confirms every payment manually before it is applied.",
   ];
   audit(db, actor.id, "invoice.pdf", "invoice", row.id, row.organization_id, null, actor.ip);

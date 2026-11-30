@@ -122,19 +122,20 @@ export function inMaintenance(db, organizationId, at = nowIso()) {
   `).get(at, at, organizationId));
 }
 
-function openIncident(db, { organizationId, monitorId = null, deviceId = null, title, severity, customerVisible, kind = "availability", summary = "" }) {
+export function openIncident(db, { organizationId, monitorId = null, deviceId = null, bleSensorId = null, title, severity, customerVisible, kind = "availability", summary = "" }) {
   const now = nowIso();
   const result = db.prepare(`
-    INSERT OR IGNORE INTO incidents (organization_id, monitor_id, device_id, kind, title, severity, status, customer_visible, summary, started_at, last_notified_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
-  `).run(organizationId, monitorId, deviceId, kind, title, severity, customerVisible ? 1 : 0, summary || null, now, now);
+    INSERT OR IGNORE INTO incidents (organization_id, monitor_id, device_id, ble_sensor_id, kind, title, severity, status, customer_visible, summary, started_at, last_notified_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
+  `).run(organizationId, monitorId, deviceId, bleSensorId, kind, title, severity, customerVisible ? 1 : 0, summary || null, now, now);
+  const sourceClause = bleSensorId ? "AND ble_sensor_id = ?" : deviceId ? "AND device_id = ?" : monitorId ? "AND monitor_id = ?" : "AND device_id IS NULL AND monitor_id IS NULL AND ble_sensor_id IS NULL";
+  const sourceValue = bleSensorId || deviceId || monitorId;
   const id = result.changes
     ? Number(result.lastInsertRowid)
     : db.prepare(`
-        SELECT id FROM incidents WHERE organization_id = ? AND kind = ? AND status = 'open'
-          ${deviceId ? "AND device_id = ?" : monitorId ? "AND monitor_id = ?" : "AND device_id IS NULL AND monitor_id IS NULL"}
+        SELECT id FROM incidents WHERE organization_id = ? AND kind = ? AND status = 'open' ${sourceClause}
         ORDER BY id LIMIT 1
-      `).get(...(deviceId ? [organizationId, kind, deviceId] : monitorId ? [organizationId, kind, monitorId] : [organizationId, kind]))?.id;
+      `).get(...(sourceValue ? [organizationId, kind, sourceValue] : [organizationId, kind]))?.id;
   if (!id) return null;
   const incident = db.prepare("SELECT * FROM incidents WHERE id = ?").get(id);
   if (result.changes) {
@@ -146,7 +147,7 @@ function openIncident(db, { organizationId, monitorId = null, deviceId = null, t
   return id;
 }
 
-function resolveIncident(db, where, value, summary, kind = null) {
+export function resolveIncident(db, where, value, summary, kind = null) {
   const clause = kind ? ` AND kind = ?` : "";
   const incident = db.prepare(`SELECT * FROM incidents WHERE ${where} = ? AND status = 'open'${clause}`).get(...(kind ? [value, kind] : [value]));
   if (!incident) return;

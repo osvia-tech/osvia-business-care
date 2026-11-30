@@ -11,6 +11,7 @@ import { routes as deviceRoutes } from "./modules/devices.js";
 import { routes as historyRoutes } from "./modules/history.js";
 import { routes as liveRoutes } from "./live.js";
 import { routes as maintenanceRoutes } from "./modules/maintenance.js";
+import { routes as bleRoutes } from "./modules/monitoring/ble.js";
 import { routes as monitoringRoutes } from "./modules/monitors.js";
 import { routes as organizationRoutes } from "./modules/organizations.js";
 import { routes as propertyRoutes } from "./modules/property/index.js";
@@ -58,7 +59,7 @@ function compile(list) {
     const keys = [];
     const source = pattern.replace(/:([a-zA-Z]+)/g, (_, key) => {
       keys.push(key);
-      return "(\\d+)";
+      return key === "id" ? "(\\d+)" : "([^/]+)";
     });
     return { method, regex: new RegExp(`^${source}$`), keys, handler, options };
   });
@@ -73,6 +74,7 @@ const ROUTES = compile([
   ...aiRoutes,
   ...maintenanceRoutes,
   ...monitoringRoutes,
+  ...bleRoutes,
   ...billingRoutes,
   ...reportRoutes,
   ...slaRoutes,
@@ -93,7 +95,7 @@ function match(method, pathname) {
     }
     const params = {};
     route.keys.forEach((key, index) => {
-      params[key] = Number(found[index + 1]);
+      params[key] = key === "id" || key === "userId" ? Number(found[index + 1]) : decodeURIComponent(found[index + 1]);
     });
     return { route, params };
   }
