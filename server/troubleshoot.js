@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import net from "node:net";
 import tls from "node:tls";
 import { HttpError } from "./errors.js";
 import { assertHost, pingHost, tcpOpen } from "./probe.js";
@@ -148,10 +149,17 @@ export function blockers(device) {
   return items;
 }
 
+function withDnsTimeout(promise, ms, fallback) {
+  let timer;
+  const guarded = promise.catch(() => fallback);
+  return Promise.race([guarded, new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); })]).finally(() => clearTimeout(timer));
+}
+
 async function resolveHost(host) {
+  if (net.isIP(host)) return { ok: true, address: host };
   try {
-    const result = await dns.lookup(host, { all: false });
-    return { ok: true, address: result.address };
+    const result = await withDnsTimeout(dns.lookup(host, { all: false }), 2000, null);
+    return result ? { ok: true, address: result.address } : { ok: false, address: null, error: "The name did not resolve from the OSVIA server." };
   } catch {
     return { ok: false, address: null, error: "The name did not resolve from the OSVIA server." };
   }
@@ -172,9 +180,12 @@ export function normalizeCheckHost(value) {
 }
 
 async function dnsRecords(host) {
+  const kind = net.isIP(host);
+  if (kind === 4) return { v4: [host], v6: [] };
+  if (kind === 6) return { v4: [], v6: [host] };
   const [v4, v6] = await Promise.all([
-    dns.resolve4(host).then((rows) => rows.slice(0, 4)).catch(() => []),
-    dns.resolve6(host).then((rows) => rows.slice(0, 4)).catch(() => []),
+    withDnsTimeout(dns.resolve4(host), 2000, []).then((rows) => rows.slice(0, 4)),
+    withDnsTimeout(dns.resolve6(host), 2000, []).then((rows) => rows.slice(0, 4)),
   ]);
   return { v4, v6 };
 }

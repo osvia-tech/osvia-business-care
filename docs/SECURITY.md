@@ -13,7 +13,8 @@
 - Uploads limited to 5 MB and to PNG, JPEG, PDF and plain text, detected from file contents. Downloads are served as attachments with a sandbox CSP.
 - Payments stay *pending* until an administrator confirms the money arrived. Only then are invoices marked paid and subscriptions activated. The portal does not connect to any mobile-money API.
 - MeshCentral credentials stay on the server (see `MESHCENTRAL.md`).
-- Audit log of sign-ins, permission changes, billing actions, remote sessions and settings changes.
+- Audit log of sign-ins, permission changes, billing actions, remote sessions and settings changes. An audit summary groups privileged activity for staff and hides internal event names from customer administrators.
+- Server metrics are staff-only and clearly labelled as OSVIA portal-server measurements; no synthetic endpoint telemetry is shown.
 - OpenAI key configuration is administrator-only in **Settings → AI provider**. The key is AES-256-GCM encrypted at rest with the application secret, never returned to the browser, and excluded from audit details. Optional environment variables remain as a legacy fallback. Keep `DATA_DIR/app-secret.key` (or `APP_SECRET`) protected and recoverable; losing/changing it makes the saved integration key unreadable.
 - AI Operations is staff-only and sends a minimized, pseudonymized snapshot plus the staff question to OpenAI using the Responses API with `store: false`. Names, addresses, serial numbers, user names, notes, and incident titles are excluded from the snapshot. The portal audits model/request counts, not the question or response, and does not expose remote command tools.
 

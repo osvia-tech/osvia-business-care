@@ -8,7 +8,7 @@ import { backupDatabase, restoreBackup, verifyBackup } from "../server/backup.js
 import { openDatabase, schemaVersion } from "../server/db.js";
 import { LATEST_VERSION } from "../server/migrations.js";
 import { autoCloseResolved, billingJobs, evaluateSla } from "../server/jobs.js";
-import { syncDevices } from "../server/meshcentral.js";
+import { meshInventoryJson, parseJsonOutput, syncDevices } from "../server/meshcentral.js";
 import { recordMonitorResult, runDueMonitors } from "../server/monitoring.js";
 import { deliverOutbox, notifyUsers, queueEmail } from "../server/notify.js";
 import { hashPassword } from "../server/security.js";
@@ -106,10 +106,21 @@ describe("MeshCentral integration (fake meshctrl)", () => {
       if (process.env.FAKE_MESH_FAIL) { console.error("Unable to connect"); process.exit(3); }
       if (!args.includes("--loginkeyfile")) { console.error("no login key"); process.exit(4); }
       if (args[0] === "serverinfo") { console.log(JSON.stringify({ name: "fake" })); process.exit(0); }
+      if (args[0] === "DeviceInfo") {
+        const id = args[args.indexOf("--id") + 1];
+        console.log(JSON.stringify({
+          General: { "Computer Name": id === "node//one" ? "FRONT-DESK-R" : "BACK-OFFICE" },
+          BIOS: { Vendor: "LENOVO", Serial: id === "node//one" ? "SN-FRONT" : "INVALID", Version: "1.0" },
+          System: { "Product Name": "ThinkCentre" },
+          Motherboard: { CPU: "Intel Core i5" },
+          "Operating System": { Architecture: "x86_64", "Kernel Release": "6.1" }
+        }));
+        process.exit(0);
+      }
       if (args[0] === "listdevices") {
         const id = args[args.indexOf("--id") + 1];
         if (id === "mesh//groupA") console.log(JSON.stringify([
-          { _id: "node//one", name: "FRONT-DESK", osdesc: "Windows 11", conn: 1, lat: 0.3476, long: 32.5825 },
+          { _id: "node//one", name: "FRONT-DESK", rname: "FRONT-DESK-R", host: "192.168.1.20", agent: "1.2.3", tags: ["finance", "pilot"], firstconnect: "2026-01-01T00:00:00.000Z", osdesc: "Windows 11", conn: 1, lat: 0.3476, long: 32.5825 },
           { _id: "node//two", name: "BACK-OFFICE", conn: 0 },
           { _id: "bogus", name: "ignored" }
         ]));
@@ -130,6 +141,14 @@ describe("MeshCentral integration (fake meshctrl)", () => {
     for (const key of ["MESHCENTRAL_URL", "MESHCTRL_PATH", "MESHCENTRAL_USER", "MESHCENTRAL_LOGINKEY_FILE", "FAKE_MESH_FAIL"]) delete process.env[key];
   });
 
+  test("JSON output tolerates benign wrapper text and inventories stay allowlisted", () => {
+    assert.deepEqual(parseJsonOutput('noise [ {"a":"}] not json", "b":2}] trailing log'), [{ a: "}] not json", b: 2 }]);
+    const inventory = JSON.parse(meshInventoryJson({ _id: "node//x", name: "X", agent: { ver: 0, core: "Feb 15 2026" }, firstconnect: 1795933848969, password: "secret", sessions: { kvm: true }, tags: ["ok"] }));
+    assert.equal(inventory.agentBuild, "Feb 15 2026");
+    assert.equal(inventory.firstConnect, new Date(1795933848969).toISOString());
+    assert.deepEqual(Object.keys(inventory).sort(), ["agentBuild", "firstConnect", "tags"]);
+  });
+
   test("imports devices into the mapped organization and reports status from conn", async () => {
     const db = openDatabase(":memory:");
     const { org } = seed(db);
@@ -143,6 +162,16 @@ describe("MeshCentral integration (fake meshctrl)", () => {
     assert.equal(front.last_location_source, "meshcentral");
     assert.ok(Math.abs(front.last_lat - 0.3476) < 0.0001);
     assert.equal(db.prepare("SELECT last_lat FROM devices WHERE name = 'BACK-OFFICE'").get().last_lat, null);
+    const inventory = JSON.parse(db.prepare("SELECT mesh_inventory FROM devices WHERE name = 'FRONT-DESK'").get().mesh_inventory);
+    assert.equal(inventory.reportedName, "FRONT-DESK-R");
+    assert.equal(inventory.agentBuild, "1.2.3");
+    assert.equal(inventory.serialNumber, "SN-FRONT");
+    assert.equal(inventory.cpu, "Intel Core i5");
+    assert.deepEqual(inventory.tags, ["finance", "pilot"]);
+    const frontRow = db.prepare("SELECT serial_number, manufacturer, model FROM devices WHERE name = 'FRONT-DESK'").get();
+    assert.equal(frontRow.serial_number, "SN-FRONT");
+    assert.equal(frontRow.manufacturer, "LENOVO");
+    assert.equal(frontRow.model, "ThinkCentre");
     const again = await syncDevices(db);
     assert.equal(again.updated, 2);
     assert.equal(again.created, 0);

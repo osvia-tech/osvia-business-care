@@ -1,13 +1,13 @@
-import { assertOrgAccess, isStaff, publicUser, requireRole, scopeOrgId } from "../auth.js";
+import { assertOrgAccess, isStaff, publicUser, requireRole, requireStaff, scopeOrgId } from "../auth.js";
 import { audit, changes, transaction } from "../db.js";
 import { HttpError } from "../errors.js";
 import { reply } from "../http.js";
 import { customerAdminIds, notifyUsers } from "../notify.js";
 import { isValidTimeZone } from "../sla.js";
-import { assertEmail, assertEnum, assertText, likePattern, nowIso, nullableText, optionalText, pageParams } from "../validate.js";
+import { assertEmail, assertEnum, assertId, assertText, likePattern, nowIso, nullableText, optionalText, pageParams } from "../validate.js";
 
 const ORG_SELECT = `
-  SELECT o.*, p.name AS plan_name, p.price_ugx, p.currency AS plan_currency, p.device_limit, p.support_hours,
+  SELECT o.*, p.name AS plan_name, p.tier AS plan_tier, p.price_ugx, p.currency AS plan_currency, p.device_limit, p.support_hours,
          p.response_target_hours, p.monitor_limit, p.billing_period_months
   FROM organizations o LEFT JOIN service_plans p ON p.id = o.plan_id
 `;
@@ -23,6 +23,7 @@ export function mapOrg(row, actor) {
     status: row.status,
     planId: row.plan_id,
     planName: row.plan_name || "",
+    planTier: row.plan_tier || "custom",
     price: row.price_ugx ?? null,
     currency: row.plan_currency || row.currency || "UGX",
     deviceLimit: row.device_limit ?? null,
@@ -85,6 +86,64 @@ function list({ db, actor, url }) {
   return { items: rows.map((row) => mapOrg(row, actor)), page, pageSize: limit, total };
 }
 
+function technicianList(db, organizationId, actor) {
+  const rows = db.prepare(`
+    SELECT ot.id, ot.user_id, u.name, u.email, u.role, ot.assignment_role, ot.created_at
+    FROM organization_technicians ot JOIN users u ON u.id = ot.user_id
+    WHERE ot.organization_id = ? AND u.active = 1 ORDER BY ot.assignment_role = 'primary' DESC, u.name
+  `).all(organizationId);
+  const staff = isStaff(actor);
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    email: staff ? row.email : "",
+    role: row.role,
+    assignmentRole: row.assignment_role,
+    assignedAt: row.created_at,
+  }));
+}
+
+function profileDevices(db, organizationId, actor) {
+  const scope = actor.role === "customer_user" ? "AND d.assigned_user_id = ?" : "";
+  const args = actor.role === "customer_user" ? [organizationId, actor.id] : [organizationId];
+  const rows = db.prepare(`
+    SELECT d.id, d.name, d.asset_type, d.operating_system, d.serial_number, d.reachability,
+           COALESCE(d.last_connection, d.last_checked, d.mesh_synced_at) AS last_seen, d.mesh_node_id, d.last_location_label,
+           TRIM(COALESCE(p.name || ' / ', '') || COALESCE(b.name || ' / ', '') || COALESCE(f.name || ' / ', '') || COALESCE(u.unit_number || ' ', '') || COALESCE(r.name, '')) AS property_location
+    FROM devices d
+    LEFT JOIN facility_assets fa ON fa.device_id = d.id
+    LEFT JOIN property_rooms r ON r.id = fa.room_id
+    LEFT JOIN property_units u ON u.id = r.unit_id
+    LEFT JOIN property_floors f ON f.id = u.floor_id
+    LEFT JOIN property_buildings b ON b.id = f.building_id
+    LEFT JOIN properties p ON p.id = b.property_id
+    WHERE d.organization_id = ? AND d.archived_at IS NULL ${scope}
+    ORDER BY d.name LIMIT 25
+  `).all(...args);
+  const summary = db.prepare(`
+    SELECT COUNT(*) AS total,
+      SUM(CASE WHEN reachability = 'online' THEN 1 ELSE 0 END) AS online,
+      SUM(CASE WHEN reachability = 'offline' THEN 1 ELSE 0 END) AS offline,
+      SUM(CASE WHEN mesh_node_id IS NOT NULL THEN 1 ELSE 0 END) AS linked
+    FROM devices WHERE organization_id = ? AND archived_at IS NULL
+  `).get(organizationId);
+  return {
+    summary: { total: summary.total, online: summary.online || 0, offline: summary.offline || 0, linked: summary.linked || 0 },
+    items: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      assetType: row.asset_type,
+      operatingSystem: row.operating_system || "",
+      serialNumber: row.serial_number || "",
+      lastSeen: row.last_seen || null,
+      reachability: row.reachability,
+      meshLinked: Boolean(row.mesh_node_id),
+      location: row.last_location_label || row.property_location || "",
+    })),
+  };
+}
+
 function get({ db, actor, params }) {
   assertOrgAccess(actor, params.id);
   const org = mustOrg(db, params.id);
@@ -98,6 +157,8 @@ function get({ db, actor, params }) {
   return {
     organization: mapOrg(org, actor),
     counts: { devices: counts.devices, openTickets: counts.open_tickets, users: counts.users, monitors: counts.monitors },
+    technicians: technicianList(db, org.id, actor),
+    devices: profileDevices(db, org.id, actor),
     onboarding: onboarding(db, org.id),
   };
 }
@@ -252,10 +313,56 @@ function resetMfa({ db, actor, params, body }) {
   return { ok: true };
 }
 
+function listTechnicians({ db, actor, params }) {
+  assertOrgAccess(actor, params.id);
+  return { technicians: technicianList(db, scopeOrgId(actor, params.id), actor) };
+}
+
+function assignTechnician({ db, actor, params, body }) {
+  requireStaff(actor);
+  const organizationId = scopeOrgId(actor, params.id);
+  mustOrg(db, organizationId);
+  const userId = assertId(body?.userId, "Technician");
+  const assignmentRole = assertEnum(body?.assignmentRole || "backup", ["primary", "backup", "billing"], "assignment role");
+  const user = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND active = 1 AND role IN ('admin','technician')").get(userId);
+  if (!user) throw new HttpError(400, "Choose an active OSVIA administrator or technician.");
+  transaction(db, () => {
+    if (assignmentRole === "primary") db.prepare("UPDATE organization_technicians SET assignment_role = 'backup' WHERE organization_id = ? AND assignment_role = 'primary'").run(organizationId);
+    db.prepare(`
+      INSERT INTO organization_technicians (organization_id, user_id, assignment_role, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(organization_id, user_id) DO UPDATE SET assignment_role = excluded.assignment_role
+    `).run(organizationId, userId, assignmentRole, actor.id, nowIso());
+    audit(db, actor.id, "organization.technician_assign", "organization", organizationId, organizationId, { userId, assignmentRole }, actor.ip);
+    notifyUsers(db, [userId], {
+      title: `Assigned to ${mustOrg(db, organizationId).name}`,
+      body: `You are now the ${assignmentRole} OSVIA contact for this organization.`,
+      kind: "assignment",
+      link: "organization-detail",
+      marker: `org-tech:${organizationId}:${userId}:${assignmentRole}`,
+    });
+  });
+  return { technicians: technicianList(db, organizationId, actor) };
+}
+
+function unassignTechnician({ db, actor, params }) {
+  requireStaff(actor);
+  const organizationId = scopeOrgId(actor, params.id);
+  const userId = assertId(params.userId, "Technician");
+  transaction(db, () => {
+    db.prepare("DELETE FROM organization_technicians WHERE organization_id = ? AND user_id = ?").run(organizationId, userId);
+    audit(db, actor.id, "organization.technician_remove", "organization", organizationId, organizationId, { userId }, actor.ip);
+  });
+  return { technicians: technicianList(db, organizationId, actor) };
+}
+
 export const routes = [
   ["GET", "/api/organizations", list],
   ["POST", "/api/organizations", create],
   ["GET", "/api/organizations/:id", get],
+  ["GET", "/api/organizations/:id/technicians", listTechnicians],
+  ["POST", "/api/organizations/:id/technicians", assignTechnician],
+  ["DELETE", "/api/organizations/:id/technicians/:userId", unassignTechnician],
   ["PATCH", "/api/organizations/:id", update],
   ["POST", "/api/organizations/:id/approve", setStatus("approve")],
   ["POST", "/api/organizations/:id/suspend", setStatus("suspend")],

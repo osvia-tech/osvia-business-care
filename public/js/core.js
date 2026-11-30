@@ -501,7 +501,7 @@ export function enumOptions(values, blank = null) {
 
 export const TICKET_STATUSES = ["new", "open", "in_progress", "pending_customer", "resolved", "closed"];
 export const PRIORITIES = ["low", "normal", "high", "urgent"];
-export const CATEGORIES = ["hardware", "software", "network", "email", "printer", "security", "account_access", "other"];
+export const CATEGORIES = ["availability", "hardware", "software", "network", "email", "printer", "security", "account_access", "other"];
 export const IMPACTS = ["single_user", "team", "organization"];
 export const ASSET_TYPES = ["computer", "laptop", "server", "printer", "network", "phone", "other"];
 export const CONDITIONS = ["unknown", "good", "fair", "poor"];

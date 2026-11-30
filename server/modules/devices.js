@@ -7,23 +7,66 @@ import { reply, startStream } from "../http.js";
 import { geocodePlace, lookupPublicIp } from "../geo.js";
 import { locationHistory, mapLocation, refreshDeviceLocations, saveLocation } from "../location.js";
 import { meshConfig, meshConfigured, remoteLaunchUrl, syncDevices } from "../meshcentral.js";
-import { applyDeviceCheck } from "../monitoring.js";
+import { applyDeviceCheck, evaluateDeviceTelemetry } from "../monitoring.js";
 import { diagnoseHost, packTroubleshoot } from "../troubleshoot.js";
 import { customerAdminIds, notifyUsers } from "../notify.js";
 import { assertHost } from "../probe.js";
-import { assertEnum, assertId, assertText, likePattern, nowIso, nullableText, optionalDate, optionalInt, pageParams } from "../validate.js";
+import { assertDateTime, assertEnum, assertId, assertText, likePattern, nowIso, nullableText, optionalDate, optionalInt, pageParams } from "../validate.js";
 
 const DEVICE_SELECT = `
   SELECT d.*, o.name AS organization_name, o.status AS organization_status, u.name AS assigned_user_name
   FROM devices d JOIN organizations o ON o.id = d.organization_id LEFT JOIN users u ON u.id = d.assigned_user_id
 `;
 
+const CLOCK_SKEW_MS = 2 * 60000;
+
+function freshWithin(timestamp, maxAgeMs) {
+  const age = Date.now() - Date.parse(timestamp);
+  return Number.isFinite(age) && age >= -CLOCK_SKEW_MS && age <= maxAgeMs;
+}
+
 function statusFreshness(row) {
   if (!row.last_checked) return "unknown";
-  const checkedAt = Date.parse(row.last_checked);
   const syncMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
   const maxAgeMs = row.source === "meshcentral" ? syncMinutes * 2 * 60000 : 60000;
-  return Number.isFinite(checkedAt) && Date.now() >= checkedAt && Date.now() - checkedAt <= maxAgeMs ? "fresh" : "stale";
+  return freshWithin(row.last_checked, maxAgeMs) ? "fresh" : "stale";
+}
+
+function parseMeshInventory(value) {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function latestTimestamp(row) {
+  const values = [row.last_connection, row.last_checked, row.mesh_synced_at].filter(Boolean).map((value) => Date.parse(value)).filter(Number.isFinite);
+  return values.length ? new Date(Math.max(...values)).toISOString() : null;
+}
+
+function mapTelemetry(row) {
+  return {
+    cpuPercent: row.cpu_percent ?? null,
+    memoryPercent: row.memory_percent ?? null,
+    diskTotalGb: row.disk_total_gb ?? null,
+    diskFreeGb: row.disk_free_gb ?? null,
+    diskPercent: row.disk_percent ?? null,
+    services: (() => {
+      if (!row.services_json) return [];
+      try {
+        const parsed = JSON.parse(row.services_json);
+        return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+      } catch {
+        return [];
+      }
+    })(),
+    source: row.telemetry_source || "",
+    observedAt: row.telemetry_at || null,
+    reported: Boolean(row.telemetry_at),
+  };
 }
 
 function mapDevice(row, actor) {
@@ -51,6 +94,8 @@ function mapDevice(row, actor) {
     lastChecked: row.last_checked,
     statusFreshness: statusFreshness(row),
     lastConnection: row.last_connection,
+    lastSeen: latestTimestamp(row),
+    telemetry: mapTelemetry(row),
     consentAt: row.consent_at,
     managed: Boolean(row.mesh_node_id),
     archivedAt: row.archived_at,
@@ -63,6 +108,7 @@ function mapDevice(row, actor) {
     data.checkPort = row.check_port;
     data.meshNodeId = row.mesh_node_id || "";
     data.meshSyncedAt = row.mesh_synced_at;
+    data.meshInventory = parseMeshInventory(row.mesh_inventory);
   }
   return data;
 }
@@ -226,6 +272,52 @@ function get({ db, actor, params }) {
     findings,
     troubleshoot: isStaff(actor) ? packTroubleshoot(row) : null,
   };
+}
+
+function metric(value, label, min, max) {
+  if (value === undefined || value === null || value === "") return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < min || number > max) throw new HttpError(400, `${label} must be between ${min} and ${max}.`);
+  return Math.round(number * 100) / 100;
+}
+
+function telemetryServices(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (!Array.isArray(value)) throw new HttpError(400, "Services must be a list.");
+  return value.slice(0, 20).map((item) => ({
+    name: assertText(item?.name, "Service name", 120),
+    status: assertEnum(String(item?.status || "").toLowerCase(), ["running", "ok", "healthy", "active", "up", "stopped", "failed", "down", "critical", "error"], "Service status"),
+  }));
+}
+
+function recordTelemetry({ db, actor, params, body }) {
+  requireStaff(actor);
+  const row = loadDevice(db, actor, params.id);
+  const source = assertEnum(body?.source, ["meshcentral_agent", "agent_api", "manual", "import"], "telemetry source");
+  const observedAt = assertDateTime(body?.observedAt, "Observed at");
+  if (Date.parse(observedAt) > Date.now() + CLOCK_SKEW_MS) throw new HttpError(400, "Observed time cannot be in the future.");
+  const values = {
+    cpuPercent: metric(body.cpuPercent, "CPU usage", 0, 100),
+    memoryPercent: metric(body.memoryPercent, "Memory usage", 0, 100),
+    diskTotalGb: metric(body.diskTotalGb, "Disk capacity", 0, 100000),
+    diskFreeGb: metric(body.diskFreeGb, "Disk free", 0, 100000),
+    diskPercent: metric(body.diskPercent, "Disk usage", 0, 100),
+  };
+  if (values.diskFreeGb !== null && values.diskTotalGb !== null && values.diskFreeGb > values.diskTotalGb) throw new HttpError(400, "Disk free cannot exceed disk capacity.");
+  const services = telemetryServices(body.services);
+  const now = nowIso();
+  transaction(db, () => {
+    db.prepare(`
+      UPDATE devices SET cpu_percent = ?, memory_percent = ?, disk_total_gb = ?, disk_free_gb = ?, disk_percent = ?,
+        services_json = ?, telemetry_source = ?, telemetry_at = ?, updated_at = ? WHERE id = ?
+    `).run(
+      values.cpuPercent, values.memoryPercent, values.diskTotalGb, values.diskFreeGb, values.diskPercent,
+      services === null ? null : JSON.stringify(services), source, observedAt, now, row.id,
+    );
+    audit(db, actor.id, "device.telemetry", "device", row.id, row.organization_id, { source, observedAt }, actor.ip);
+    evaluateDeviceTelemetry(db, db.prepare("SELECT * FROM devices WHERE id = ?").get(row.id));
+  });
+  return { device: mapDevice(loadDevice(db, actor, row.id), actor) };
 }
 
 const DAY_MS = 86400000;
@@ -508,8 +600,7 @@ function deskItem(row, configured) {
   const canDiagnose = Boolean(row.address || row.last_seen_ip);
   const canCheck = Boolean(row.address && row.source !== "meshcentral");
   const syncMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
-  const checkedAt = row.last_checked ? Date.parse(row.last_checked) : NaN;
-  const agentFresh = row.source === "meshcentral" && Number.isFinite(checkedAt) && Date.now() >= checkedAt && Date.now() - checkedAt <= syncMinutes * 2 * 60000;
+  const agentFresh = row.source === "meshcentral" && Boolean(row.last_checked) && freshWithin(row.last_checked, syncMinutes * 2 * 60000);
   const meshHealthy = configured.status === "ok";
   let nextStep = "Open the device to troubleshoot.";
   let blocked = null;
@@ -524,7 +615,7 @@ function deskItem(row, configured) {
       : "Configure MeshCentral on the portal host, map the organization group, and then sync the agent.";
     blocked = "No MeshCentral agent";
   } else if (!consent) {
-    nextStep = "Ask the customer administrator to allow remote support on this device.";
+    nextStep = "An OSVIA or customer administrator must allow remote support on this device.";
     blocked = "Waiting for customer consent";
   } else if (!configured.configured) {
     nextStep = "Agent and consent are ready. Configure the MeshCentral server connection on the portal host.";
@@ -620,6 +711,7 @@ export const routes = [
   ["POST", "/api/devices/:id/consent", consent(true)],
   ["POST", "/api/devices/:id/consent/revoke", consent(false)],
   ["POST", "/api/devices/:id/check", checkNow],
+  ["POST", "/api/devices/:id/telemetry", recordTelemetry],
   ["POST", "/api/devices/:id/remote", remote, { mfaExempt: true }],
   ["GET", "/api/devices/:id/troubleshoot", troubleshoot],
   ["POST", "/api/devices/:id/diagnose", diagnose],

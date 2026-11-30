@@ -2,12 +2,12 @@ import { api, button, clear, currentQuery, errorBox, h, icon, pageHeader, state,
 import { accountPage, auditPage, myOrganizationPage, notificationsPage, organizationDetailPage, organizationsPage, reportsPage, settingsPage, teamPage } from "./pages-admin.js";
 import { deviceDetailPage, devicesPage, maintenancePage, mapPage, remoteDeskPage } from "./pages-assets.js";
 import { invitePage, loginPage, registerPage, setupPage } from "./pages-auth.js";
-import { billingPage } from "./pages-billing.js";
+import { billingPage } from "./billing/index.js";
 import { dashboardPage, newTicketDialog, ticketDetailPage, ticketsPage } from "./pages-main.js";
 import { aiOperationsPage } from "./pages-ai.js";
 import { mountPalette, openPalette, rememberVisit } from "./palette.js";
 import { incidentDetailPage, incidentsPage, monitorDetailPage, monitoringPage, statusPage, windowsPage } from "./pages-ops.js";
-import { propertiesPage } from "./pages-properties.js";
+import { propertiesPage } from "./properties/index.js";
 
 const root = document.getElementById("app");
 const STAFF = ["admin", "technician"];
@@ -21,8 +21,8 @@ const NAV = [
   { path: "tickets", label: "Tickets & Incidents", icon: "ticket", group: "Operations", roles: ALL },
   { path: "incidents", label: "Incidents", icon: "alert", group: "Operations", roles: STAFF },
   { path: "maintenance", label: "Maintenance", icon: "wrench", group: "Operations", roles: ["admin", "technician", "customer_admin"] },
-  { path: "properties", label: "Property & Facilities", icon: "building", group: "Operations", roles: STAFF },
-  { path: "remote", label: "Remote Support", icon: "remote", group: "Operations", roles: STAFF },
+  { path: "properties", label: "Property & Facilities", icon: "building", group: "Operations", roles: ALL },
+  { path: "remote", label: "Remote Desk", icon: "remote", group: "Operations", roles: STAFF },
   { path: "ai-operations", label: "AI Operations", icon: "activity", group: "Operations", roles: STAFF },
   { path: "status", label: "Websites & status", icon: "pulse", group: "Operations", roles: ["customer_admin", "customer_user"] },
   { path: "organizations", label: "Organizations", icon: "building", group: "Business", roles: STAFF },
@@ -67,7 +67,7 @@ const ROUTES = [
 ];
 
 const ROUTE_ROLES = {
-  organizations: STAFF, map: STAFF, remote: STAFF, properties: STAFF, "ai-operations": STAFF, "maintenance-windows": STAFF, incidents: ALL, team: ["admin"], settings: ["admin"],
+  organizations: STAFF, map: STAFF, remote: STAFF, properties: ALL, "ai-operations": STAFF, "maintenance-windows": STAFF, incidents: ALL, team: ["admin"], settings: ["admin"],
   billing: ["admin", "customer_admin"], reports: ["admin", "technician", "customer_admin"], audit: ["admin", "customer_admin"],
   organization: ["customer_admin"], maintenance: ["admin", "technician", "customer_admin"],
 };
@@ -98,7 +98,7 @@ function buildShell() {
   const sidebar = h("aside", { class: "sidebar" },
     brand,
     nav,
-    STAFF.includes(state.me.role) ? h("a", { href: "#/remote", class: "sidebar-promo" }, h("span", { class: "promo-icon" }, icon("shield")), h("strong", {}, "OSVIA SYSTEMS CARE"), h("small", {}, "Professional IT support for a smarter, more secure business"), h("span", { class: "promo-cta" }, "Remote Support")) : null,
+    STAFF.includes(state.me.role) ? h("a", { href: "#/remote", class: "sidebar-promo" }, h("span", { class: "promo-icon" }, icon("shield")), h("strong", {}, "OSVIA SYSTEMS CARE"), h("small", {}, "Professional IT support for a smarter, more secure business"), h("span", { class: "promo-cta" }, "Remote Desk")) : null,
     h("div", { class: "sidebar-foot" },
       h("a", { href: "#/account", class: "me" }, h("span", { class: "avatar" }, initials(state.me.name)), h("span", {}, h("strong", {}, state.me.name), h("small", {}, state.me.roleLabel))),
       button("Sign out", async () => {

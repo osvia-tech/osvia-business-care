@@ -21,9 +21,11 @@ export function tcpOpen(host, port, timeoutMs) {
     const finish = (ok) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       socket.destroy();
       resolve(ok);
     };
+    const timer = setTimeout(() => finish(false), Number(timeoutMs) + 500);
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => finish(true));
     socket.once("timeout", () => finish(false));

@@ -1,6 +1,7 @@
 import { isStaff, rateLimit, requireOperationalOrg, requireRole, requireStaff, scopeOrgId } from "../auth.js";
 import { audit, changes, transaction } from "../db.js";
 import { HttpError } from "../errors.js";
+import { openIncidentTicket, resolveIncidentTicket, ticketForIncident } from "../incidentTickets.js";
 import { reply } from "../http.js";
 import { assertMonitorTarget, assertPublicUrl, checkMonitor, monitorFreshness, PUBLIC_ONLY_SQL, recordMonitorResult } from "../monitoring.js";
 import { customerAdminIds, notifyUsers, staffIds } from "../notify.js";
@@ -271,7 +272,10 @@ function remove({ db, actor, params }) {
 }
 
 const INCIDENT_SELECT = `
-  SELECT i.*, o.name AS organization_name, m.name AS monitor_name, d.name AS device_name
+  SELECT i.*, o.name AS organization_name, m.name AS monitor_name, d.name AS device_name,
+         (SELECT t.id FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_id,
+         (SELECT t.number FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_number,
+         (SELECT t.status FROM tickets t WHERE t.incident_id = i.id ORDER BY t.id LIMIT 1) AS ticket_status
   FROM incidents i JOIN organizations o ON o.id = i.organization_id LEFT JOIN monitors m ON m.id = i.monitor_id LEFT JOIN devices d ON d.id = i.device_id
 `;
 
@@ -308,6 +312,10 @@ function mapIncident(row) {
     monitorId: row.monitor_id,
     deviceId: row.device_id,
     customerVisible: row.customer_visible === 1,
+    kind: row.kind || "availability",
+    ticketId: row.ticket_id || null,
+    ticketNumber: row.ticket_number || "",
+    ticketStatus: row.ticket_status || "",
     summary: row.summary || "",
     startedAt: row.started_at,
     resolvedAt: row.resolved_at,
@@ -338,15 +346,17 @@ function createIncident({ db, actor, body }) {
   const severity = assertEnum(body.severity || "minor", ["minor", "major", "critical"], "severity");
   const visible = body.customerVisible === undefined ? 1 : assertBool(body.customerVisible);
   const id = transaction(db, () => {
+    const kind = body.kind ? assertEnum(body.kind, ["availability", "disk", "security", "maintenance", "other"], "incident kind") : "availability";
     const info = db.prepare(`
-      INSERT INTO incidents (organization_id, title, severity, status, customer_visible, summary, started_at, created_by, last_notified_at)
-      VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?)
-    `).run(organizationId, title, severity, visible, nullableText(body.summary, 4000, "Summary"), body.startedAt ? assertDateTime(body.startedAt, "Start") : nowIso(), actor.id, nowIso());
+      INSERT INTO incidents (organization_id, kind, title, severity, status, customer_visible, summary, started_at, created_by, last_notified_at)
+      VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
+    `).run(organizationId, kind, title, severity, visible, nullableText(body.summary, 4000, "Summary"), body.startedAt ? assertDateTime(body.startedAt, "Start") : nowIso(), actor.id, nowIso());
     const incidentId = Number(info.lastInsertRowid);
-    audit(db, actor.id, "incident.create", "incident", incidentId, organizationId, { severity }, actor.ip);
+    audit(db, actor.id, "incident.create", "incident", incidentId, organizationId, { severity, kind }, actor.ip);
     const recipients = staffIds(db);
     if (visible) recipients.push(...customerAdminIds(db, organizationId));
     notifyUsers(db, recipients, { title: `Incident: ${title}`, body: `Severity ${severity}.`, kind: "incident", link: `incidents/${incidentId}`, marker: `incident-open:${incidentId}` });
+    ticketForIncident(db, db.prepare("SELECT * FROM incidents WHERE id = ?").get(incidentId));
     return incidentId;
   });
   return reply(201, getIncident({ db, actor, params: { id } }));
@@ -368,12 +378,26 @@ function updateIncident({ db, actor, params, body }) {
       changes: changes(row, { ...row, summary, severity, customer_visible: visible, status: resolve ? "resolved" : row.status }, ["status", "severity", "customer_visible", "summary"]),
     }, actor.ip);
     if (resolve) {
+      resolveIncidentTicket(db, { ...row, customer_visible: visible }, summary || "OSVIA marked this incident resolved.");
       const recipients = staffIds(db);
       if (visible) recipients.push(...customerAdminIds(db, row.organization_id));
       notifyUsers(db, recipients, { title: `Resolved: ${row.title}`, body: summary || "OSVIA marked this incident resolved.", kind: "incident", link: `incidents/${row.id}`, marker: `incident-resolved:${row.id}` });
     }
   });
   return getIncident({ db, actor, params });
+}
+
+function createIncidentTicket({ db, actor, params }) {
+  requireStaff(actor);
+  const incident = db.prepare("SELECT * FROM incidents WHERE id = ?").get(params.id);
+  if (!incident) throw new HttpError(404, "Not found.");
+  let ticketId = null;
+  transaction(db, () => {
+    ticketId = openIncidentTicket(db, actor, incident.id);
+    audit(db, actor.id, "incident.ticket_create", "incident", incident.id, incident.organization_id, { ticketId }, actor.ip);
+  });
+  if (!ticketId) throw new HttpError(409, "A ticket already exists for this incident.");
+  return reply(201, { ticketId, incident: getIncident({ db, actor, params }) });
 }
 
 function mapWindow(row) {
@@ -436,6 +460,7 @@ export const routes = [
   ["POST", "/api/incidents", createIncident],
   ["GET", "/api/incidents/:id", getIncident],
   ["PATCH", "/api/incidents/:id", updateIncident],
+  ["POST", "/api/incidents/:id/ticket", createIncidentTicket],
   ["GET", "/api/maintenance-windows", listWindows],
   ["POST", "/api/maintenance-windows", createWindow],
   ["DELETE", "/api/maintenance-windows/:id", deleteWindow],

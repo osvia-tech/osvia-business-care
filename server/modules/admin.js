@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { isStaff, rateLimit, requireRole, requireStaff, staffMfaRequired } from "../auth.js";
 import { backupDatabase, pruneBackups } from "../backup.js";
@@ -15,7 +16,7 @@ import { sealSecret } from "../security.js";
 import { assertEmail, assertInt, assertText, likePattern, nowIso, optionalText, pageParams, todayUtc } from "../validate.js";
 import { aheadFor } from "../horizon.js";
 import { checkHost, normalizeCheckHost } from "../troubleshoot.js";
-import { mapEvent } from "./history.js";
+import { CUSTOMER_HIDDEN_PREFIXES, mapEvent } from "./history.js";
 
 const ACTIVE = "('new','open','in_progress','pending_customer')";
 
@@ -44,6 +45,8 @@ function mapLiveDevice(row) {
     assignedUserName: row.assigned_user_name || "",
     source: row.source,
     hasLocation: row.last_lat != null,
+    consentAt: row.consent_at,
+    agentLinked: Boolean(row.agent_linked),
   };
 }
 
@@ -66,6 +69,7 @@ function mapPins(db, where, args, limit = 20) {
 function liveDevices(db, where, args, limit = 24) {
   return db.prepare(`
     SELECT d.id, d.name, d.organization_id, d.reachability, d.last_checked, d.last_connection, d.source, d.last_lat,
+           d.consent_at, d.mesh_node_id IS NOT NULL AS agent_linked,
            o.name AS organization_name, u.name AS assigned_user_name
     FROM devices d JOIN organizations o ON o.id = d.organization_id LEFT JOIN users u ON u.id = d.assigned_user_id
     WHERE d.archived_at IS NULL AND ${where}
@@ -120,9 +124,11 @@ function health(db) {
   const map = Object.fromEntries(rows.map((r) => [r.name, { status: r.status, detail: r.detail || "", checkedAt: r.checked_at }]));
   for (const [name, maxAgeMinutes] of [["monitor_runner", 10], ["device_runner", 2], ["meshcentral", 30], ["scheduler", 10]]) {
     const item = map[name];
-    if (item && item.status === "ok" && Date.now() - Date.parse(item.checkedAt) > maxAgeMinutes * 60000) {
+    if (!item || item.status !== "ok") continue;
+    const age = Date.now() - Date.parse(item.checkedAt);
+    if (!Number.isFinite(age) || age < -2 * 60000 || age > maxAgeMinutes * 60000) {
       item.status = "stale";
-      item.detail = `No successful update since ${item.checkedAt}. ${item.detail}`;
+      item.detail = `No trustworthy recent update (${item.checkedAt || "unknown time"}). ${item.detail}`;
     }
   }
   if (!map.meshcentral) map.meshcentral = { status: meshConfigured() ? "unknown" : "not_configured", detail: meshConfigured() ? "Not checked yet." : "MeshCentral is not configured.", checkedAt: null };
@@ -277,6 +283,10 @@ function auditFilters(actor, url) {
   if (actor.role === "customer_admin") {
     where.push("a.organization_id = ?");
     args.push(actor.organizationId);
+    for (const prefix of CUSTOMER_HIDDEN_PREFIXES) {
+      where.push("a.action NOT LIKE ?");
+      args.push(`${prefix}%`);
+    }
   } else {
     requireRole(actor, "admin");
     if (url.searchParams.get("organizationId")) where.push("a.organization_id = ?"), args.push(Number(url.searchParams.get("organizationId")));
@@ -307,6 +317,35 @@ function listAudit({ db, actor, url }) {
   return { items, page, pageSize: limit, total };
 }
 
+function auditSummary({ db, actor, url }) {
+  const { clause, args } = auditFilters(actor, url);
+  const from = "FROM audit_events a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN organizations o ON o.id = a.organization_id";
+  const grouped = (select, group, limit, map) => db.prepare(`
+    SELECT ${select}, COUNT(*) AS n, MAX(a.created_at) AS lastAt
+    ${from} ${clause} GROUP BY ${group} ORDER BY n DESC, lastAt DESC LIMIT ?
+  `).all(...args, limit).map(map);
+  const totals = db.prepare(`SELECT COUNT(*) AS n, MAX(a.created_at) AS lastAt ${from} ${clause}`).get(...args);
+  const privileged = db.prepare(`
+    SELECT SUM(CASE WHEN a.action LIKE 'remote.%' THEN 1 ELSE 0 END) AS remoteLaunches,
+      SUM(CASE WHEN a.action LIKE 'device.consent%' THEN 1 ELSE 0 END) AS consentChanges,
+      SUM(CASE WHEN a.reason IS NULL OR a.reason = '' THEN 1 ELSE 0 END) AS withoutReason
+    ${from} ${clause}
+  `).get(...args);
+  return {
+    generatedAt: nowIso(),
+    total: totals.n || 0,
+    lastEventAt: totals.lastAt || null,
+    actions: grouped("a.action AS key", "a.action", 12, (row) => ({ key: row.key, count: row.n, lastAt: row.lastAt })),
+    actors: grouped("a.actor_id AS id, MAX(u.name) AS name, MAX(u.role) AS role", "a.actor_id", 8, (row) => ({ id: row.id, name: row.name || "System", role: row.role || null, count: row.n, lastAt: row.lastAt })),
+    organizations: grouped("a.organization_id AS id, MAX(o.name) AS name", "a.organization_id", 8, (row) => ({ id: row.id, name: row.name || (row.id ? `Organization ${row.id}` : "Portal-wide"), count: row.n, lastAt: row.lastAt })),
+    privileged: {
+      remoteLaunches: privileged.remoteLaunches || 0,
+      consentChanges: privileged.consentChanges || 0,
+      withoutReason: privileged.withoutReason || 0,
+    },
+  };
+}
+
 function auditCsv({ db, actor, url, res }) {
   const { clause, args } = auditFilters(actor, url);
   startStream(res, { type: "text/csv; charset=utf-8", filename: `osvia-audit-${todayUtc()}.csv` });
@@ -327,6 +366,13 @@ const EDITABLE_SETTINGS = {
   reopen_days: (v) => String(assertInt(v, "Reopen window (days)", 1, 90)),
   auto_close_days: (v) => String(assertInt(v, "Auto-close after (days)", 1, 60)),
   escalation_text: (v) => assertText(v, "Escalation guidance", 1000),
+  auto_ticket_from_incidents: (v) => {
+    if (v === true || v === 1 || v === "1" || v === "true" || v === "on") return "1";
+    if (v === false || v === 0 || v === "0" || v === "false" || v === "" || v === "off") return "0";
+    throw new HttpError(400, "Choose whether alerts open tickets automatically.");
+  },
+  disk_critical_percent: (v) => String(assertInt(v, "Critical disk usage", 1, 100)),
+  disk_critical_free_gb: (v) => String(assertInt(v, "Critical free disk space (GB)", 0, 100000)),
   staff_mfa_required: (v) => {
     if (v === true || v === 1 || v === "1" || v === "true" || v === "on") return "1";
     if (v === false || v === 0 || v === "0" || v === "false" || v === "" || v === "off") return "0";
@@ -425,6 +471,64 @@ function system({ db, actor }) {
   };
 }
 
+const round = (value, places = 1) => {
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
+};
+
+function systemMetrics({ actor }) {
+  requireStaff(actor);
+  const cpus = os.cpus();
+  const totalMemory = os.totalmem();
+  const availableMemory = os.freemem();
+  const processMemory = process.memoryUsage();
+  const load = os.loadavg();
+  const dataPath = process.env.DATA_DIR || process.cwd();
+  let disk = { path: dataPath, unavailable: true };
+  try {
+    const stat = fs.statfsSync(dataPath);
+    const total = stat.blocks * stat.bsize;
+    const available = stat.bavail * stat.bsize;
+    disk = {
+      path: dataPath,
+      totalGb: round(total / 1_000_000_000, 2),
+      availableGb: round(available / 1_000_000_000, 2),
+      usedPercent: total > 0 ? round(((total - available) / total) * 100, 1) : null,
+    };
+  } catch { /* keep the explicit unavailable marker */ }
+  return {
+    scope: "osvia_server",
+    measuredAt: nowIso(),
+    process: {
+      uptimeSeconds: Math.round(process.uptime()),
+      memory: {
+        rssMb: round(processMemory.rss / 1_048_576, 1),
+        heapUsedMb: round(processMemory.heapUsed / 1_048_576, 1),
+        heapTotalMb: round(processMemory.heapTotal / 1_048_576, 1),
+      },
+    },
+    host: {
+      platform: process.platform,
+      arch: process.arch,
+      cpuCount: cpus.length,
+      cpuModel: cpus[0]?.model ? cpus[0].model.slice(0, 120) : null,
+      load: {
+        one: round(load[0] ?? 0, 2),
+        five: round(load[1] ?? 0, 2),
+        fifteen: round(load[2] ?? 0, 2),
+        onePerCore: cpus.length ? round((load[0] ?? 0) / cpus.length, 2) : null,
+      },
+      memory: {
+        totalMb: round(totalMemory / 1_048_576, 1),
+        availableMb: round(availableMemory / 1_048_576, 1),
+        usedPercent: totalMemory > 0 ? round(((totalMemory - availableMemory) / totalMemory) * 100, 1) : null,
+      },
+      disk,
+    },
+    network: { measured: false, detail: "Network throughput is not sampled; no value is invented." },
+  };
+}
+
 async function meshCheck({ db, actor }) {
   requireRole(actor, "admin");
   const result = await checkHealth(db);
@@ -435,7 +539,7 @@ async function meshCheck({ db, actor }) {
 async function meshSync({ db, actor }) {
   requireStaff(actor);
   const result = await syncDevices(db);
-  if (result.status === "ok") meshIncidents(db);
+  if (result.status === "ok" || result.updated || result.created) meshIncidents(db);
   audit(db, actor.id, "meshcentral.sync", "integration", "meshcentral", null, { status: result.status, created: result.created, updated: result.updated }, actor.ip);
   return result;
 }
@@ -535,6 +639,7 @@ export const routes = [
   ["POST", "/api/notifications/:id/read", readNotification, { mfaExempt: true }],
   ["POST", "/api/notifications/read-all", readAll, { mfaExempt: true }],
   ["GET", "/api/audit", listAudit],
+  ["GET", "/api/audit/summary", auditSummary],
   ["GET", "/api/audit/export.csv", auditCsv],
   ["GET", "/api/settings", getSettings],
   ["PATCH", "/api/settings", updateSettings],
@@ -542,6 +647,7 @@ export const routes = [
   ["PATCH", "/api/settings/ai-provider", updateAIProviderSettings],
   ["POST", "/api/settings/ai-provider/test", testAIProvider],
   ["GET", "/api/system", system],
+  ["GET", "/api/system/metrics", systemMetrics],
   ["POST", "/api/integrations/meshcentral/check", meshCheck],
   ["POST", "/api/integrations/meshcentral/sync", meshSync],
   ["GET", "/api/admin/backups", listBackups],

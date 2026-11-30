@@ -4,7 +4,7 @@ import { audit } from "../db.js";
 import { HttpError } from "../errors.js";
 import { sendFile, startStream } from "../http.js";
 import { buildPdf } from "../pdf.js";
-import { nowIso, reportPeriod } from "../validate.js";
+import { addDays, nowIso, reportPeriod } from "../validate.js";
 import { mustOrg } from "./organizations.js";
 
 function access(actor, url) {
@@ -16,6 +16,28 @@ function access(actor, url) {
 
 function orgClause(alias, organizationId) {
   return organizationId ? { sql: `${alias}.organization_id = ?`, args: [organizationId] } : { sql: "1 = 1", args: [] };
+}
+
+function monthlyPeriod(url) {
+  const month = url.searchParams.get("month");
+  if (!month) return reportPeriod(url);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, "Enter a month as YYYY-MM.");
+  const from = `${month}-01`;
+  const to = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  return { from, to, fromIso: `${from}T00:00:00.000Z`, toIso: `${addDays(to, 1)}T00:00:00.000Z` };
+}
+
+function recommendations(report) {
+  const items = [];
+  if (report.maintenance.overdue) items.push({ severity: "high", title: "Clear overdue preventive maintenance", detail: `${report.maintenance.overdue} scheduled task(s) are past due. Complete or reschedule them to reduce avoidable failures.`, link: "maintenance" });
+  if (report.devices.offline) items.push({ severity: "high", title: "Reconnect offline devices", detail: `${report.devices.offline} device(s) are currently offline. Confirm each one is expected to be offline or arrange a check.`, link: "devices" });
+  if (report.incidents.open) items.push({ severity: "high", title: "Review open incidents", detail: `${report.incidents.open} incident(s) remain open, with ${report.incidents.downtimeMinutes} recorded downtime minutes in this period.`, link: "incidents" });
+  if (report.tickets.openNow) items.push({ severity: "normal", title: "Work the unresolved ticket queue", detail: `${report.tickets.openNow} ticket(s) are still open. Review the oldest items first.`, link: "tickets" });
+  if (report.devices.warrantyExpiringSoon) items.push({ severity: "normal", title: "Plan hardware refreshes", detail: `${report.devices.warrantyExpiringSoon} device(s) reach warranty expiry within 60 days. Review replacement or extension options.`, link: "devices" });
+  if (report.tickets.responseSlaPercent !== null && report.tickets.responseSlaPercent < 95) items.push({ severity: "normal", title: "Improve first-response performance", detail: `First-response SLA was met on ${report.tickets.responseSlaPercent}% of measured tickets in this period.`, link: "reports" });
+  if (report.monitoring.uptimePercent !== null && report.monitoring.uptimePercent < 99.5) items.push({ severity: "high", title: "Investigate monitored availability", detail: `Monitored uptime was ${report.monitoring.uptimePercent}% across ${report.monitoring.checks} checks.`, link: "monitoring" });
+  if (!items.length) items.push({ severity: "ok", title: "No immediate actions from recorded evidence", detail: "No overdue maintenance, offline devices, open incidents or SLA concerns were recorded for this period.", link: "reports" });
+  return items;
 }
 
 export function buildReport(db, actor, organizationId, period) {
@@ -66,7 +88,26 @@ export function buildReport(db, actor, organizationId, period) {
 
   const r = orgClause("r", organizationId);
   const maintenance = db.prepare(`SELECT COUNT(*) AS done, COALESCE(SUM(minutes_spent), 0) AS minutes FROM maintenance_records r WHERE ${r.sql} AND r.performed_at BETWEEN ? AND ?`).get(...r.args, from, to);
-  const overdueMaintenance = db.prepare(`SELECT COUNT(*) AS n FROM maintenance_schedules r WHERE ${r.sql} AND r.active = 1 AND r.next_due < date('now')`).get(...r.args).n;
+  const overdueRows = db.prepare(`SELECT r.id, r.title, r.next_due FROM maintenance_schedules r WHERE ${r.sql} AND r.active = 1 AND r.next_due < date('now') ORDER BY r.next_due LIMIT 20`).all(...r.args);
+  const overdueMaintenance = overdueRows.length;
+
+  const s = orgClause("d", organizationId);
+  const statusEvents = db.prepare(`
+    SELECT COUNT(*) AS changes,
+      SUM(CASE WHEN e.status = 'offline' THEN 1 ELSE 0 END) AS went_offline,
+      SUM(CASE WHEN e.status = 'online' THEN 1 ELSE 0 END) AS came_online
+    FROM device_status_events e JOIN devices d ON d.id = e.device_id
+    WHERE ${s.sql} AND e.created_at >= ? AND e.created_at < ?
+  `).get(...s.args, fromIso, toIso);
+
+  const openTickets = db.prepare(`
+    SELECT t.id, t.number, t.title, t.priority, t.status FROM tickets t
+    WHERE ${t.sql} AND t.status IN ('new','open','in_progress','pending_customer') ORDER BY t.id LIMIT 20
+  `).all(...t.args);
+  const openIncidents = db.prepare(`
+    SELECT i.id, i.title, i.severity, i.started_at FROM incidents i
+    WHERE ${i.sql} ${customerOnly} AND i.status = 'open' AND i.started_at < ? ORDER BY i.id LIMIT 20
+  `).all(...i.args, toIso);
 
   const report = {
     period: { from, to },
@@ -84,10 +125,18 @@ export function buildReport(db, actor, organizationId, period) {
       byCategory,
     },
     devices: { total: devices.total, online: devices.online || 0, offline: devices.offline || 0, unknown: devices.unknown || 0, warrantyExpiringSoon: devices.warranty_soon || 0, consented: devices.consented || 0 },
+    deviceAvailability: {
+      statusChanges: statusEvents.changes || 0,
+      wentOffline: statusEvents.went_offline || 0,
+      cameOnline: statusEvents.came_online || 0,
+      monitorUptimePercent: monitors.checks ? Math.round((monitors.up / monitors.checks) * 10000) / 100 : null,
+    },
     incidents: { total: incidents.total, open: incidents.open || 0, downtimeMinutes: Math.round(incidents.downtime_min || 0) },
     monitoring: { checks: monitors.checks, uptimePercent: monitors.checks ? Math.round((monitors.up / monitors.checks) * 10000) / 100 : null, avgResponseMs: monitors.avg_ms ? Math.round(monitors.avg_ms) : null },
     maintenance: { completed: maintenance.done, overdue: overdueMaintenance, ...(isStaff(actor) ? { minutes: maintenance.minutes } : {}) },
+    unresolved: { tickets: openTickets, incidents: openIncidents, maintenance: overdueRows },
   };
+  report.recommendations = recommendations(report);
 
   if (actor.role === "admin" || actor.role === "customer_admin") {
     const inv = orgClause("v", organizationId);
@@ -98,7 +147,19 @@ export function buildReport(db, actor, organizationId, period) {
         (SELECT COUNT(*) FROM payments v WHERE ${inv.sql} AND v.status = 'pending') AS pending,
         (SELECT COUNT(*) FROM invoices v WHERE ${inv.sql} AND v.status = 'issued' AND v.due_date < date('now')) AS overdue
     `).get(...inv.args, fromIso, toIso, ...inv.args, fromIso, toIso, ...inv.args, ...inv.args);
-    report.billing = { invoiced: billing.invoiced, collected: billing.collected, pendingPayments: billing.pending, overdueInvoices: billing.overdue, currency: "UGX" };
+    const chargeScope = orgClause("c", organizationId);
+    const property = db.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN c.status = 'issued' THEN c.amount_ugx ELSE 0 END), 0) AS due,
+        COALESCE(SUM(CASE WHEN c.status = 'paid' THEN c.amount_ugx ELSE 0 END), 0) AS paid
+      FROM property_charges c WHERE ${chargeScope.sql}
+    `).get(...chargeScope.args);
+    report.billing = {
+      invoiced: billing.invoiced, collected: billing.collected,
+      pendingPayments: billing.pending, overdueInvoices: billing.overdue,
+      propertyChargesDue: property.due, propertyChargesPaid: property.paid,
+      currency: "UGX",
+    };
   }
 
   if (isStaff(actor)) {
@@ -118,12 +179,15 @@ function summary({ db, actor, url }) {
   return buildReport(db, actor, organizationId, reportPeriod(url));
 }
 
+function monthly({ db, actor, url }) {
+  const organizationId = access(actor, url);
+  return buildReport(db, actor, organizationId, monthlyPeriod(url));
+}
+
 const pct = (v) => (v === null ? "no data" : `${v}%`);
 
-function pdf({ db, actor, url, res }) {
-  const organizationId = access(actor, url);
-  const report = buildReport(db, actor, organizationId, reportPeriod(url));
-  const rows = [
+function reportRows(report) {
+  return [
     `Organization: ${report.organization}`,
     `Period: ${report.period.from} to ${report.period.to}`,
     `Generated: ${report.generatedAt.slice(0, 16).replace("T", " ")} UTC`,
@@ -139,21 +203,46 @@ function pdf({ db, actor, url, res }) {
     `Registered: ${report.devices.total}    Online: ${report.devices.online}    Offline: ${report.devices.offline}    Unknown: ${report.devices.unknown}`,
     `Warranty ending within 60 days: ${report.devices.warrantyExpiringSoon}    Remote-support consent: ${report.devices.consented}`,
     "",
-    { heading: "Availability" },
+    { heading: "Device availability" },
+    `Current: online ${report.devices.online}, offline ${report.devices.offline}, unknown ${report.devices.unknown} of ${report.devices.total}`,
+    `Recorded status changes: ${report.deviceAvailability.statusChanges} (offline ${report.deviceAvailability.wentOffline}, online ${report.deviceAvailability.cameOnline})`,
     `Monitor checks: ${report.monitoring.checks}    Uptime: ${pct(report.monitoring.uptimePercent)}    Average response: ${report.monitoring.avgResponseMs ?? "no data"} ms`,
     `Incidents: ${report.incidents.total}    Still open: ${report.incidents.open}    Downtime: ${report.incidents.downtimeMinutes} min`,
     "",
     { heading: "Preventive maintenance" },
     `Tasks completed: ${report.maintenance.completed}    Overdue now: ${report.maintenance.overdue}`,
+    "",
+    { heading: "Unresolved issues" },
+    `Open tickets: ${report.unresolved.tickets.length}    Open incidents: ${report.unresolved.incidents.length}    Overdue tasks: ${report.unresolved.maintenance.length}`,
+    ...report.unresolved.tickets.slice(0, 5).map((ticket) => `${ticket.number}: ${ticket.title} (${ticket.priority}, ${ticket.status})`),
+    ...report.unresolved.incidents.slice(0, 5).map((incident) => `Incident #${incident.id}: ${incident.title} (${incident.severity})`),
+    ...report.unresolved.maintenance.slice(0, 5).map((task) => `Maintenance: ${task.title} (due ${task.next_due})`),
+    "",
+    { heading: "Recommendations" },
+    ...report.recommendations.map((item) => `${item.severity.toUpperCase()}: ${item.title}. ${item.detail}`),
+    "Rule-based suggestions derived only from the recorded evidence above.",
   ];
   if (report.billing) {
-    rows.push("", { heading: "Billing (UGX)" }, `Invoiced: ${report.billing.invoiced.toLocaleString("en-US")}    Verified payments: ${report.billing.collected.toLocaleString("en-US")}`, `Payments awaiting verification: ${report.billing.pendingPayments}    Overdue invoices: ${report.billing.overdueInvoices}`);
+    rows.push("", { heading: "Billing (UGX)" }, `Invoiced: ${report.billing.invoiced.toLocaleString("en-US")}    Verified payments: ${report.billing.collected.toLocaleString("en-US")}`, `Payments awaiting verification: ${report.billing.pendingPayments}    Overdue invoices: ${report.billing.overdueInvoices}`, `Property charges due: ${report.billing.propertyChargesDue.toLocaleString("en-US")}    Property charges paid: ${report.billing.propertyChargesPaid.toLocaleString("en-US")}`);
   }
   if (report.technicians) {
     rows.push("", { heading: "Technician workload" }, ...report.technicians.map((tech) => `${tech.name}: resolved ${tech.resolved}, open ${tech.open}, logged ${Math.round(tech.minutes / 6) / 10} h`));
   }
+  return rows;
+}
+
+function pdf({ db, actor, url, res }) {
+  const organizationId = access(actor, url);
+  const report = buildReport(db, actor, organizationId, reportPeriod(url));
   audit(db, actor.id, "report.pdf", "report", null, organizationId, report.period, actor.ip);
-  sendFile(res, { body: buildPdf("Service report", rows), type: "application/pdf", filename: `osvia-report-${report.period.from}-${report.period.to}.pdf` });
+  sendFile(res, { body: buildPdf("Service report", reportRows(report)), type: "application/pdf", filename: `osvia-report-${report.period.from}-${report.period.to}.pdf` });
+}
+
+function monthlyPdf({ db, actor, url, res }) {
+  const organizationId = access(actor, url);
+  const report = buildReport(db, actor, organizationId, monthlyPeriod(url));
+  audit(db, actor.id, "report.monthly_pdf", "report", null, organizationId, report.period, actor.ip);
+  sendFile(res, { body: buildPdf("Monthly customer report", reportRows(report)), type: "application/pdf", filename: `osvia-monthly-report-${report.period.from}-${report.period.to}.pdf` });
 }
 
 function ticketsCsv({ db, actor, url, res }) {
@@ -176,5 +265,7 @@ function ticketsCsv({ db, actor, url, res }) {
 export const routes = [
   ["GET", "/api/reports/summary", summary],
   ["GET", "/api/reports/summary.pdf", pdf],
+  ["GET", "/api/reports/monthly", monthly],
+  ["GET", "/api/reports/monthly.pdf", monthlyPdf],
   ["GET", "/api/reports/tickets.csv", ticketsCsv],
 ];

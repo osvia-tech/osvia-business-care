@@ -13,7 +13,7 @@ The older `meshcentral/` folder is a local-development example only (`https://12
 | Health check | `meshctrl serverinfo --json` |
 | Device sync | `meshctrl listdevices --id <device group id> --json` |
 
-Device sync updates name, operating system and the agent connection state (`conn`) for devices in each organization's mapped device group. A device is shown as online only when MeshCentral reports an agent connection. Devices already mapped to another organization are never moved.
+Device sync updates name, operating system and the agent connection state (`conn`) for devices in each organization's mapped device group. It also records an allowlisted, read-only inventory snapshot (reported hostname, agent build, OS description, power state, machine type, domain, group, first connect, last boot, default route IP and tags). Credentials, recovery keys, sessions, links and arbitrary MeshCentral blobs are never imported. Inventory is evidence of what MeshCentral reported, not live CPU, memory, disk or network-throughput telemetry. A device is shown as online only when MeshCentral reports an agent connection. Devices already mapped to another organization are never moved.
 
 For remote support the portal builds `MESHCENTRAL_URL/?gotonode=<node id>&viewmode=<10-13>`. The technician signs in to MeshCentral with their own account; the portal only records the launch, audit event and notification.
 

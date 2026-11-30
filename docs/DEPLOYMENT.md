@@ -60,6 +60,27 @@ docker compose -f compose.yaml -f compose.webnet.yaml --profile meshcentral ps  
 
 Nginx and Cloudflare ingress for `mesh.osviatech.com` live in the shared infrastructure, not in this repository. Keep the MeshCentral port unpublished so the hostname is the only ingress.
 
+## Boot and self-healing
+
+Docker is enabled at boot and both containers use `restart: unless-stopped`, so a normal power loss or server restart brings them back automatically. An additional project-specific watchdog covers manual stops, a wedged health check, and a missing `webnet` network:
+
+- Script: `/srv/web/scripts/ensure-businesscare.sh`
+- Log: `/srv/web/logs/ensure-businesscare.log`
+- Cron: `@reboot sleep 60` and every 5 minutes
+- It runs Compose with **both** compose files and `--profile meshcentral`, then starts or throttles-restarts only the portal and MeshCentral containers. It never deletes volumes or changes users, devices, groups, database rows, or auth settings.
+- It also checks the proxy routes for `businesscare.osviatech.com/api/health` and `mesh.osviatech.com/`.
+
+The two proxy configs resolve upstream names at request time (`resolver 127.0.0.11`), so Nginx no longer fails to load if the portal or MeshCentral container is still starting after a cold boot.
+
+To check recovery manually:
+
+```bash
+/srv/web/scripts/ensure-businesscare.sh
+tail -n 10 /srv/web/logs/ensure-businesscare.log
+```
+
+Do not use `docker compose down`, remove named volumes, or disable staff two-factor authentication to work around a startup problem.
+
 ## Upgrading
 
 1. `npm run backup` (or let the nightly backup run).

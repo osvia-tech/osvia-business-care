@@ -1,3 +1,6 @@
+import { up as billingLinksUp } from "./migrations/billing-links.js";
+import { up as propertyOperationsUp } from "./migrations/property-operations.js";
+
 const V1 = `
 CREATE TABLE service_plans (
   id INTEGER PRIMARY KEY,
@@ -901,6 +904,71 @@ export const MIGRATIONS = [
         CREATE UNIQUE INDEX idx_maintenance_source_ticket ON maintenance_schedules(source_ticket_id) WHERE source_ticket_id IS NOT NULL;
       `);
     },
+  },
+  {
+    version: 13,
+    up(db) {
+      db.exec("ALTER TABLE devices ADD COLUMN mesh_inventory TEXT");
+    },
+  },
+  {
+    version: 14,
+    up(db) {
+      db.exec(`
+        CREATE TABLE organization_technicians (
+          id INTEGER PRIMARY KEY,
+          organization_id INTEGER NOT NULL REFERENCES organizations(id),
+          user_id INTEGER NOT NULL REFERENCES users(id),
+          assignment_role TEXT NOT NULL DEFAULT 'backup' CHECK (assignment_role IN ('primary', 'backup', 'billing')),
+          created_by INTEGER REFERENCES users(id),
+          created_at TEXT NOT NULL,
+          UNIQUE (organization_id, user_id)
+        );
+        CREATE UNIQUE INDEX idx_org_tech_primary ON organization_technicians(organization_id) WHERE assignment_role = 'primary';
+        CREATE INDEX idx_org_tech_org ON organization_technicians(organization_id);
+      `);
+
+      addColumn(db, "service_plans", "tier TEXT");
+      db.exec(`UPDATE service_plans SET tier = CASE name
+        WHEN 'Starter' THEN 'basic'
+        WHEN 'Business' THEN 'standard'
+        WHEN 'Managed IT' THEN 'premium'
+        ELSE tier END WHERE tier IS NULL`);
+
+      addColumn(db, "tickets", "source TEXT NOT NULL DEFAULT 'manual'");
+      addColumn(db, "tickets", "source_key TEXT");
+      addColumn(db, "tickets", "incident_id INTEGER REFERENCES incidents(id)");
+      addColumn(db, "tickets", "alert_severity TEXT");
+      db.exec("CREATE UNIQUE INDEX idx_tickets_source_key ON tickets(source_key) WHERE source_key IS NOT NULL");
+      db.exec("CREATE INDEX idx_tickets_incident ON tickets(incident_id) WHERE incident_id IS NOT NULL");
+
+      addColumn(db, "incidents", "kind TEXT NOT NULL DEFAULT 'availability'");
+      db.exec("DROP INDEX IF EXISTS idx_incident_open_device");
+      db.exec("CREATE UNIQUE INDEX idx_incident_open_device_kind ON incidents(device_id, kind) WHERE status = 'open' AND device_id IS NOT NULL");
+
+      for (const definition of [
+        "cpu_percent REAL",
+        "memory_percent REAL",
+        "disk_total_gb REAL",
+        "disk_free_gb REAL",
+        "disk_percent REAL",
+        "services_json TEXT",
+        "telemetry_source TEXT",
+        "telemetry_at TEXT",
+      ]) addColumn(db, "devices", definition);
+
+      db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('disk_critical_percent', '90')").run();
+      db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('disk_critical_free_gb', '10')").run();
+      db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('auto_ticket_from_incidents', '1')").run();
+    },
+  },
+  {
+    version: 15,
+    up: propertyOperationsUp,
+  },
+  {
+    version: 16,
+    up: billingLinksUp,
   },
 ];
 

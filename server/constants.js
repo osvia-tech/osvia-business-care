@@ -6,7 +6,7 @@ export const TICKET_STATUSES = ["new", "open", "in_progress", "pending_customer"
 export const ACTIVE_TICKET_STATUSES = ["new", "open", "in_progress", "pending_customer"];
 export const PRIORITIES = ["low", "normal", "high", "urgent"];
 export const IMPACTS = ["single_user", "team", "organization"];
-export const CATEGORIES = ["hardware", "software", "network", "email", "printer", "security", "account_access", "other"];
+export const CATEGORIES = ["availability", "hardware", "software", "network", "email", "printer", "security", "account_access", "other"];
 
 export const STAFF_TRANSITIONS = {
   new: ["open", "in_progress", "pending_customer", "resolved"],

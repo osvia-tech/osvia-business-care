@@ -3,7 +3,7 @@ import {
   fmtDateTime, fmtRelative, formDialog, h, isRole, isStaff, label, money, orgOptions, pageHeader, PRIORITIES, skeleton, stat, state, toast,
 } from "./core.js";
 import { actionText, historyCard, withReason } from "./history.js";
-import { subscriptionCard } from "./pages-billing.js";
+import { subscriptionCard } from "./billing/index.js";
 
 export function organizationsPage(main, query) {
   const admin = isRole("admin");
@@ -109,6 +109,46 @@ function inviteDialog(orgId, onDone) {
   });
 }
 
+function assignedTeamCard(o, data, reload) {
+  const body = h("div", {}, data.technicians.length
+    ? h("ul", { class: "mini-list" }, data.technicians.map((t) => h("li", {},
+      h("strong", {}, t.name),
+      h("small", { class: "muted block" }, `${label(t.assignmentRole)}${t.email ? ` · ${t.email}` : ""}`),
+      isStaff() ? button("Remove", async () => {
+        await api("DELETE", `/api/organizations/${o.id}/technicians/${t.userId}`);
+        toast("Technician removed.");
+        reload();
+      }, { kind: "ghost small" }) : null)))
+    : empty("No technicians assigned", isStaff() ? "Assign a primary OSVIA contact so alerts reach the right person." : "OSVIA will assign your support team here."));
+  if (isStaff()) body.append(button("Assign technician", async () => {
+    const users = await api("GET", "/api/users?role=staff&limit=100");
+    const options = users.items.filter((u) => u.active).map((u) => [String(u.id), `${u.name} · ${label(u.role)}`]);
+    formDialog(`Assign technician to ${o.name}`, [
+      { name: "userId", label: "Technician", type: "select", required: true, options },
+      { name: "assignmentRole", label: "Role", type: "select", value: "backup", options: [["primary", "Primary contact"], ["backup", "Backup technician"], ["billing", "Billing contact"]] },
+    ], async (values, close) => {
+      await api("POST", `/api/organizations/${o.id}/technicians`, values);
+      close();
+      toast("Technician assigned.");
+      reload();
+    }, { submitLabel: "Assign" });
+  }, { kind: "ghost" }));
+  return card("Assigned OSVIA team", body, { cls: "subtle" });
+}
+
+function clientInventoryCard(data) {
+  const summary = data.devices.summary;
+  const rows = data.devices.items.map((d) => h("li", { class: "col" },
+    h("div", { class: "inline" }, h("a", { href: `#/devices/${d.id}` }, h("strong", {}, d.name)), badge(d.reachability)),
+    h("small", { class: "muted" }, [label(d.assetType), d.operatingSystem, d.location].filter(Boolean).join(" · ")),
+    h("small", { class: "muted" }, `${d.serialNumber ? `Serial ${d.serialNumber} · ` : ""}${d.lastSeen ? `Last seen ${fmtRelative(d.lastSeen)}` : "Never seen"}${d.meshLinked ? " · MeshCentral linked" : ""}`)));
+  return card("Client device inventory", [
+    h("div", { class: "discovery-stats" },
+      stat("Registered", summary.total), stat("Online", summary.online), stat("Offline", summary.offline), stat("Agent-linked", summary.linked)),
+    rows.length ? h("ul", { class: "mini-list" }, rows) : empty("No devices registered", "Devices synced from MeshCentral or added manually appear here."),
+  ], { cls: "subtle" });
+}
+
 export async function organizationDetailPage(main, id) {
   clear(main, skeleton(8));
   let data;
@@ -152,7 +192,14 @@ export async function organizationDetailPage(main, id) {
       stat("Monitors", `${data.counts.monitors}${o.monitorLimit ? ` / ${o.monitorLimit}` : ""}`)),
     h("div", { class: "grid-2" },
       card("Contact", definitionList([["Main contact", o.contactName], ["Email", o.contactEmail], ["Phone", o.contactPhone], ["Location", o.location], ["Time zone", o.timezone], isStaff() ? ["MeshCentral group", o.meshGroupId ? h("span", { class: "mono small" }, o.meshGroupId) : "Not mapped"] : null])),
-      onboardingCard(data.onboarding)),
+      card("Service plan", definitionList([
+        ["Plan", o.planName || "No plan"], ["Tier", label(o.planTier || "custom")], ["Subscription", badge(o.subscriptionStatus)],
+        ["Support hours", o.supportHours ?? "—"], ["Device limit", o.deviceLimit ?? "—"],
+        ["Renewal", fmtDate(o.renewalDate)],
+      ]))),
+    assignedTeamCard(o, data, reload),
+    clientInventoryCard(data),
+    onboardingCard(data.onboarding),
     isRole("admin", "customer_admin") ? subscriptionCard(o, reload) : null,
     isRole("admin", "customer_admin") ? subscriptionHistory(o.id) : null,
     isRole("admin", "customer_admin", "technician") ? usersCard(o.id, null) : null,
@@ -195,6 +242,13 @@ export async function reportsPage(main, query) {
   const today = new Date().toISOString().slice(0, 10);
   const from = h("input", { type: "date", value: query.get("from") || `${today.slice(0, 7)}-01`, "aria-label": "From" });
   const to = h("input", { type: "date", value: query.get("to") || today, "aria-label": "To" });
+  const month = h("input", { type: "month", value: today.slice(0, 7), "aria-label": "Report month" });
+  month.addEventListener("change", () => {
+    if (!/^\d{4}-\d{2}$/.test(month.value)) return;
+    const [year, number] = month.value.split("-").map(Number);
+    from.value = `${month.value}-01`;
+    to.value = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+  });
   const org = staff ? h("select", { "aria-label": "Organization" }, (await orgOptions(true).catch(() => [["", "All organizations"]])).map(([v, t]) => h("option", { value: v }, t))) : null;
   const body = h("div");
   const params = () => new URLSearchParams(Object.entries({ from: from.value, to: to.value, organizationId: org?.value || "" }).filter(([, v]) => v));
@@ -219,15 +273,24 @@ export async function reportsPage(main, query) {
         h("div", { class: "grid-2" },
           card("Tickets by category", bars(r.tickets.byCategory)),
           card("Tickets by priority", bars(r.tickets.byPriority))),
+        h("div", { class: "grid-2" },
+          card("Unresolved issues", h("ul", { class: "mini-list" }, [
+            h("li", {}, `${r.unresolved.tickets.length} open ticket(s)`),
+            h("li", {}, `${r.unresolved.incidents.length} open incident(s)`),
+            h("li", {}, `${r.unresolved.maintenance.length} overdue maintenance task(s)`),
+            ...r.unresolved.tickets.map((ticket) => h("li", {}, h("a", { href: `#/tickets/${ticket.id}` }, `${ticket.number} ${ticket.title}`))),
+          ])),
+          card("Recommendations", h("ul", { class: "mini-list" }, r.recommendations.map((item) => h("li", {}, h("strong", {}, `${item.title}: `), item.detail))))),
         r.technicians ? card("Technician workload", h("div", { class: "table-scroll" }, h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Technician"), h("th", {}, "Resolved"), h("th", {}, "Open"), h("th", {}, "Time logged"))), h("tbody", {}, r.technicians.map((t) => h("tr", {}, h("td", {}, t.name), h("td", {}, t.resolved), h("td", {}, t.open), h("td", {}, `${Math.round(t.minutes / 6) / 10} h`))))))) : null);
     } catch (error) {
       clear(body, errorBox(error, load));
     }
   };
-  clear(main, pageHeader("Reports", "Figures are calculated from recorded tickets, checks and payments for the period.", [
+  clear(main, pageHeader("Reports", "Figures are calculated from recorded tickets, checks and payments for the period. Recommendations are rule-based and never invent readings.", [
     button("PDF", () => download(`/api/reports/summary.pdf?${params()}`), { kind: "ghost", iconName: "download" }),
+    button("Monthly customer PDF", () => download(`/api/reports/monthly.pdf?${params()}`), { kind: "ghost", iconName: "download" }),
     button("Tickets CSV", () => download(`/api/reports/tickets.csv?${params()}`), { kind: "ghost", iconName: "download" }),
-  ]), h("div", { class: "filters" }, h("label", {}, "From ", from), h("label", {}, "To ", to), org, button("Apply", load, { kind: "primary" })), body);
+  ]), h("div", { class: "filters" }, h("label", {}, "Month ", month), h("label", {}, "From ", from), h("label", {}, "To ", to), org, button("Apply", load, { kind: "primary" })), body);
   load();
 }
 
@@ -249,6 +312,23 @@ function recordLink(a) {
   if (!base || !a.entityId) return text;
   if (base === "organizations" && !isStaff()) return h("a", { href: "#/organization" }, text);
   return h("a", { href: `#/${base}/${a.entityId}` }, text);
+}
+
+function auditSummaryCard() {
+  const body = h("div", {}, skeleton(3));
+  const panel = card("Audit signals", body, { cls: "subtle" });
+  api("GET", "/api/audit/summary").then((s) => {
+    const top = s.actions.slice(0, 5).map((a) => h("li", {}, h("span", { class: "grow" }, actionText(a.key)), h("strong", {}, a.count)));
+    clear(body,
+      h("div", { class: "discovery-stats" },
+        stat("Recorded events", s.total),
+        stat("Remote launches", s.privileged.remoteLaunches),
+        stat("Consent changes", s.privileged.consentChanges),
+        stat("Without a reason", s.privileged.withoutReason)),
+      h("p", { class: "muted small" }, s.lastEventAt ? `Latest event ${fmtRelative(s.lastEventAt)}.` : "No events recorded in this view yet."),
+      top.length ? h("ul", { class: "mini-list" }, top) : null);
+  }).catch((error) => clear(body, errorBox(error?.message || "Audit summary unavailable")));
+  return panel;
 }
 
 export function auditPage(main) {
@@ -278,7 +358,7 @@ export function auditPage(main) {
     load: (q) => api("GET", `/api/audit?${q}`),
     emptyText: "No audit events.",
   });
-  clear(main, pageHeader("Audit log", "Every change: who made it, what changed from and to, and the reason they gave. Entries cannot be edited or deleted."), table.el);
+  clear(main, pageHeader("Audit log", "Every change: who made it, what changed from and to, and the reason they gave. Entries cannot be edited or deleted."), auditSummaryCard(), table.el);
 }
 
 export async function settingsPage(main, query) {
@@ -297,10 +377,15 @@ async function generalSettings(body) {
     const fields = [
       ["support_email", "Support email", "email"], ["support_phone", "Support phone", "text"], ["invoice_prefix", "Invoice number prefix", "text"],
       ["invoice_due_days", "Invoice due after (days)", "number"], ["reopen_days", "Customers may reopen for (days)", "number"], ["auto_close_days", "Auto-close resolved tickets after (days)", "number"],
+      ["auto_ticket_from_incidents", "Open tickets automatically from alerts", "select", [["1", "On"], ["0", "Off"]]],
+      ["disk_critical_percent", "Critical disk usage %", "number"], ["disk_critical_free_gb", "Critical free disk space (GB)", "number"],
     ];
     const inputs = {};
-    const form = h("form", { class: "form" }, fields.map(([key, text, type]) => {
-      inputs[key] = h("input", { type, value: settings[key] ?? "", id: `s-${key}` });
+    const form = h("form", { class: "form" }, fields.map(([key, text, type, options]) => {
+      inputs[key] = type === "select"
+        ? h("select", { id: `s-${key}` }, (options || []).map(([value, labelText]) => h("option", { value }, labelText)))
+        : h("input", { type, value: settings[key] ?? "", id: `s-${key}` });
+      if (type === "select") inputs[key].value = String(settings[key] ?? "1");
       return h("div", { class: "field" }, h("label", { for: `s-${key}` }, text), inputs[key]);
     }));
     inputs.escalation_text = h("textarea", { rows: 3, id: "s-esc" });

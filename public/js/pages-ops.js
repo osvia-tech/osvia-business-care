@@ -256,33 +256,41 @@ export async function incidentDetailPage(main, id) {
   const i = data.incident;
   const reload = () => incidentDetailPage(main, id);
   const staff = isStaff();
+  const actions = [];
+  if (staff && i.status === "open" && !i.ticketId) actions.push(button("Open ticket", async () => {
+    const res = await api("POST", `/api/incidents/${i.id}/ticket`, {});
+    toast(`Ticket ${res.ticketId} opened.`);
+    reload();
+  }, { kind: "ghost", iconName: "plus" }));
+  if (staff) {
+    actions.push(button("Edit", () => formDialog("Edit incident", [
+      { name: "severity", label: "Severity", type: "select", options: [["minor", "Minor"], ["major", "Major"], ["critical", "Critical"]], value: i.severity },
+      { name: "summary", label: "Summary for the record", type: "textarea", rows: 4, max: 4000, value: i.summary, full: true },
+      { name: "customerVisible", label: "Show to the customer", type: "checkbox", value: i.customerVisible },
+    ], async (values, close) => {
+      await api("PATCH", `/api/incidents/${i.id}`, values);
+      close();
+      reload();
+    }), { kind: "ghost" }));
+    if (i.status === "open") actions.push(button("Mark resolved", () => formDialog("Resolve incident", [
+      { name: "summary", label: "What happened and how it was fixed", type: "textarea", rows: 4, max: 4000, value: i.summary, full: true, required: true },
+    ], async (values, close) => {
+      await api("PATCH", `/api/incidents/${i.id}`, { status: "resolved", summary: values.summary });
+      close();
+      toast("Incident resolved.");
+      reload();
+    }, { submitLabel: "Resolve" }), { kind: "primary", iconName: "check" }));
+  }
   clear(main,
     h("a", { href: "#/incidents", class: "back" }, "← Incidents"),
-    pageHeader(i.title, `${i.organizationName} · ${i.source}`, staff ? [
-      button("Edit", () => formDialog("Edit incident", [
-        { name: "severity", label: "Severity", type: "select", options: [["minor", "Minor"], ["major", "Major"], ["critical", "Critical"]], value: i.severity },
-        { name: "summary", label: "Summary for the record", type: "textarea", rows: 4, max: 4000, value: i.summary, full: true },
-        { name: "customerVisible", label: "Show to the customer", type: "checkbox", value: i.customerVisible },
-      ], async (values, close) => {
-        await api("PATCH", `/api/incidents/${i.id}`, values);
-        close();
-        reload();
-      }), { kind: "ghost" }),
-      i.status === "open" ? button("Mark resolved", () => formDialog("Resolve incident", [
-        { name: "summary", label: "What happened and how it was fixed", type: "textarea", rows: 4, max: 4000, value: i.summary, full: true, required: true },
-      ], async (values, close) => {
-        await api("PATCH", `/api/incidents/${i.id}`, { status: "resolved", summary: values.summary });
-        close();
-        toast("Incident resolved.");
-        reload();
-      }, { submitLabel: "Resolve" }), { kind: "primary", iconName: "check" }) : null,
-    ] : []),
+    pageHeader(i.title, `${i.organizationName} · ${i.source}`, actions),
     card(null, definitionList([
       ["Status", badge(i.status === "open" ? "down" : "resolved", i.status === "open" ? "Ongoing" : "Resolved")],
       ["Severity", badge(i.severity)],
       ["Started", fmtDateTime(i.startedAt)],
       ["Resolved", fmtDateTime(i.resolvedAt)],
       ["Duration", duration(i.durationMinutes)],
+      ["Linked ticket", i.ticketId ? h("a", { href: `#/tickets/${i.ticketId}` }, `${i.ticketNumber} (${label(i.ticketStatus || "open")})`) : "None"],
       ["Summary", i.summary ? h("span", { class: "pre" }, i.summary) : "No summary yet."],
       i.monitorId ? ["Monitor", h("a", { href: `#/monitoring/${i.monitorId}` }, "Open monitor")] : null,
       i.deviceId ? ["Device", h("a", { href: `#/devices/${i.deviceId}` }, "Open device")] : null,

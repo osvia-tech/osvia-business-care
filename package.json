@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --experimental-sqlite --no-warnings=ExperimentalWarning server/index.js",
-    "test": "node --experimental-sqlite --no-warnings=ExperimentalWarning --test --test-concurrency=1 test/sla.test.js test/integrations.test.js test/ai.test.js test/workflows.test.js test/history.test.js test/availability.test.js test/live.test.js test/location.test.js test/troubleshoot.test.js test/search.test.js test/horizon.test.js test/properties.test.js",
+    "test": "node --experimental-sqlite --no-warnings=ExperimentalWarning --test --test-concurrency=1 test/db.test.js test/sla.test.js test/integrations.test.js test/ai.test.js test/service-platform.test.js test/billing.test.js test/workflows.test.js test/history.test.js test/availability.test.js test/live.test.js test/location.test.js test/troubleshoot.test.js test/search.test.js test/horizon.test.js test/properties.test.js test/property-operations.test.js test/system.test.js",
     "backup": "node --experimental-sqlite --no-warnings=ExperimentalWarning scripts/backup.js",
     "restore": "node --experimental-sqlite --no-warnings=ExperimentalWarning scripts/restore.js",
     "migrate:check": "node --experimental-sqlite --no-warnings=ExperimentalWarning scripts/migrate-check.js",

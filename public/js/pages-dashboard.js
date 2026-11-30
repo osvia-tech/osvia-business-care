@@ -264,56 +264,68 @@ function serviceStatusCard(d) {
     h("ul", { class: "service-status-list" }, items.map(([name, detail, status]) => h("li", {},
       h("span", { class: "service-status-icon" }, icon(name === "Device reachability" ? "device" : name === "Website monitors" ? "pulse" : name === "MeshCentral integration" ? "remote" : "activity")),
       h("div", { class: "grow" }, h("strong", {}, name), h("small", { class: "muted block" }, detail)), badge(status)))),
-    h("p", { class: "muted small status-disclaimer" }, "Portal-reported checks only. Host CPU, disk, and network-throughput telemetry is not connected."),
+    h("p", { class: "muted small status-disclaimer" }, "Portal-reported checks only. Host metrics below are measured on the OSVIA server, not customer endpoints; network throughput is not sampled."),
   ], { actions: h("a", { href: "#/monitoring", class: "link" }, "Monitoring") });
 }
 
-function telemetryDemoCard() {
-  let tick = 0;
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const cpuValue = h("strong", { class: "telemetry-value" }, "—");
+function serverMetricsCard() {
+  const loadValue = h("strong", { class: "telemetry-value" }, "—");
+  const memoryValue = h("strong", { class: "telemetry-value" }, "—");
   const diskValue = h("strong", { class: "telemetry-value" }, "—");
-  const networkValue = h("strong", { class: "telemetry-value" }, "—");
-  const networkDetail = h("small", { class: "muted telemetry-detail" }, "Download — · Upload —");
-  const sampledAt = h("small", { class: "muted telemetry-timestamp" });
-  const cpuFill = h("span", { class: "telemetry-meter-fill" });
+  const loadDetail = h("small", { class: "muted telemetry-detail" }, "1 / 5 / 15 minute load —");
+  const memoryDetail = h("small", { class: "muted telemetry-detail" }, "Host memory —");
+  const diskDetail = h("small", { class: "muted telemetry-detail" }, "Portal data volume —");
+  const sampledAt = h("small", { class: "muted telemetry-timestamp" }, "Reading server measurements…");
+  const loadFill = h("span", { class: "telemetry-meter-fill" });
+  const memoryFill = h("span", { class: "telemetry-meter-fill" });
   const diskFill = h("span", { class: "telemetry-meter-fill" });
-  const networkFill = h("span", { class: "telemetry-meter-fill" });
-  const metric = (name, unit, value, fill, detail = null) => h("div", { class: "telemetry-metric" },
+  const metric = (name, unit, value, fill, detail) => h("div", { class: "telemetry-metric" },
     h("div", { class: "telemetry-metric-head" }, h("strong", {}, name), h("small", { class: "muted" }, unit)),
     value,
-    h("div", { class: "telemetry-meter", role: "img", "aria-label": `${name} simulated level` }, fill),
+    h("div", { class: "telemetry-meter", role: "img", "aria-label": `${name} measured level` }, fill),
     detail);
   const body = h("div", { class: "telemetry-body" },
-    h("p", { class: "muted small telemetry-note" }, "Demo stream only: these synthetic values refresh every 5 seconds and are not measured from any customer device. Live host telemetry requires an enrolled agent."),
+    h("p", { class: "muted small telemetry-note" }, "Measured on the OSVIA portal server only — not customer devices. Load is the one-minute average divided by CPU count; network throughput is not sampled."),
     h("div", { class: "telemetry-metrics" },
-      metric("CPU utilization", "%", cpuValue, cpuFill),
-      metric("Disk used", "%", diskValue, diskFill, h("small", { class: "muted telemetry-detail" }, "Simulated demo volume")),
-      metric("Network throughput", "Mbps", networkValue, networkFill, networkDetail)),
+      metric("Server load", "per core", loadValue, loadFill, loadDetail),
+      metric("Host memory", "% used", memoryValue, memoryFill, memoryDetail),
+      metric("Data disk", "% used", diskValue, diskFill, diskDetail)),
     sampledAt);
-  const panel = card("Host Telemetry · Simulation", body, { cls: "telemetry-card", actions: badge("warn", "SIMULATED") });
-  const update = () => {
-    tick += 1;
-    const phase = tick * 0.83;
-    const cpu = Math.round(clamp(29 + 17 * Math.sin(phase) + 8 * Math.sin(phase * 0.37), 6, 88));
-    const disk = Math.round((67.2 + 0.4 * Math.sin(tick / 18)) * 10) / 10;
-    const download = clamp(5.4 + 4.2 * Math.sin(phase * 0.61), 0.4, 12).toFixed(1);
-    const upload = clamp(2.1 + 1.7 * Math.cos(phase * 0.79), 0.3, 6).toFixed(1);
-    const totalNetwork = Number(download) + Number(upload);
-    cpuValue.textContent = `${cpu}%`;
-    diskValue.textContent = `${disk}%`;
-    networkValue.textContent = `${totalNetwork.toFixed(1)} Mbps`;
-    networkDetail.textContent = `Download ${download} · Upload ${upload} Mbps`;
-    cpuFill.style.width = `${cpu}%`;
-    diskFill.style.width = `${disk}%`;
-    networkFill.style.width = `${Math.min(100, totalNetwork * 4)}%`;
-    sampledAt.textContent = `Last simulated sample: ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Kampala" }).format(new Date())} Kampala time`;
+  const panel = card("OSVIA Server Metrics", body, { cls: "telemetry-card", actions: badge("ok", "MEASURED") });
+  const width = (value) => `${Math.round(Math.max(0, Math.min(100, Number(value) || 0)))}%`;
+  let busy = false;
+  const refresh = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const m = await api("GET", "/api/system/metrics");
+      const load = m.host?.load || {};
+      const memory = m.host?.memory || {};
+      const disk = m.host?.disk || {};
+      const loadPerCore = load.onePerCore == null ? 0 : load.onePerCore;
+      loadValue.textContent = `${loadPerCore}`;
+      loadFill.style.width = width(loadPerCore * 100);
+      loadDetail.textContent = `1 / 5 / 15: ${load.one ?? "—"} · ${load.five ?? "—"} · ${load.fifteen ?? "—"} across ${m.host?.cpuCount ?? "?"} CPUs`;
+      memoryValue.textContent = memory.usedPercent == null ? "—" : `${memory.usedPercent}%`;
+      memoryFill.style.width = width(memory.usedPercent);
+      memoryDetail.textContent = `${memory.availableMb ?? "—"} MB free of ${memory.totalMb ?? "—"} MB`;
+      diskValue.textContent = disk.unavailable || disk.usedPercent == null ? "—" : `${disk.usedPercent}%`;
+      diskFill.style.width = width(disk.usedPercent);
+      diskDetail.textContent = disk.unavailable ? "Disk measurement unavailable" : `${disk.availableGb ?? "—"} GB free of ${disk.totalGb ?? "—"} GB`;
+      const heap = m.process?.memory?.heapUsedMb;
+      const uptime = m.process?.uptimeSeconds;
+      sampledAt.textContent = `Sampled ${fmtDateTime(m.measuredAt)} · portal heap ${heap ?? "—"} MB · uptime ${uptime == null ? "—" : Math.floor(uptime / 3600)} h`;
+    } catch (error) {
+      sampledAt.textContent = `Server metrics unavailable: ${error?.message || "request failed"}`;
+    } finally {
+      busy = false;
+    }
   };
-  update();
+  refresh();
   const timer = setInterval(() => {
     if (!panel.isConnected) clearInterval(timer);
-    else update();
-  }, 5000);
+    else refresh();
+  }, 30000);
   return panel;
 }
 
@@ -322,7 +334,7 @@ function deviceDiscoveryCard(d) {
     ["Managed", d.devices.total || 0, "device"],
     ["Online", d.devices.online || 0, "check"],
     ["On map", d.devices.onMap || 0, "map"],
-    ["Remote ready", d.devices.remoteReady || 0, "remote"],
+    ["Linked & consented", d.devices.remoteReady || 0, "remote"],
   ];
   return card("Device Discovery", [
     h("p", { class: "muted small" }, "Counts reflect registered portal devices and their latest reported state; discovery does not silently install agents."),
@@ -344,8 +356,8 @@ function remoteSecurityCard(d) {
   const ready = d.devices.remoteReady || 0;
   return card("Secure Remote Support", [
     h("div", { class: "security-card-intro" }, h("span", { class: "security-mark" }, icon("shield")), h("div", {},
-      h("strong", {}, `${ready} device${ready === 1 ? "" : "s"} remote-ready`),
-      h("small", {}, "Availability depends on a fresh agent link and recorded customer consent."))),
+      h("strong", {}, `${ready} device${ready === 1 ? "" : "s"} linked and consented`),
+      h("small", {}, "Remote Desk adds live agent health, service status and freshness before a session opens."))),
     h("ul", { class: "security-points" },
       h("li", {}, icon("check"), "Sessions are recorded with a reason."),
       h("li", {}, icon("check"), "Customer admins can withdraw consent.")),
@@ -359,10 +371,10 @@ function remoteDeskCard(d) {
   const ready = d.devices.remoteReady || 0;
   return card("Remote Desk", h("div", { class: "remote-card-body" },
     h("div", { class: "remote-ready" }, h("span", { class: "remote-ready-icon" }, icon("remote")),
-      h("div", {}, h("strong", {}, ready), h("span", {}, "remote-ready agents"))),
+      h("div", {}, h("strong", {}, ready), h("span", {}, "linked and consented agents"))),
     h("p", { class: "muted small" }, ready
-      ? "Open Remote Desk to review available devices and start an authorized session."
-      : "No devices are currently counted as remote ready. Check agent enrollment and consent in Remote Desk."),
+      ? "Open Remote Desk to confirm live agent health before an authorized session."
+      : "No devices are linked with consent. Check agent enrollment and consent in Remote Desk."),
     h("div", { class: "row-actions" },
       h("a", { class: "btn primary small", href: "#/remote" }, "Open Remote Desk"),
       h("a", { class: "btn ghost small", href: "#/devices" }, "Device inventory"))));
@@ -387,6 +399,21 @@ function deviceTile(dev) {
     h("small", { class: "muted block" }, [dev.organizationName, dev.assignedUserName].filter(Boolean).join(" · ") || "Unassigned"),
     h("small", { class: "muted block" }, dev.lastChecked ? `Checked ${fmtRelative(dev.lastChecked)}` : "Not checked yet"),
     dev.hasLocation ? h("small", { class: "muted block" }, "On the map") : null);
+}
+
+function remoteConsentCard(d) {
+  const devices = d.liveDevices || [];
+  const linked = devices.filter((dev) => dev.agentLinked).length;
+  const consented = devices.filter((dev) => dev.consentAt).length;
+  return card("Remote support & consent", h("div", {},
+    h("p", { class: "muted small" }, `${linked} device(s) linked to OSVIA and ${consented} with recorded consent. OSVIA starts a remote session only after consent is recorded; every session is listed on the device page.`),
+    devices.length
+      ? h("ul", { class: "mini-list" }, devices.slice(0, 5).map((dev) => h("li", {},
+        h("a", { href: `#/devices/${dev.id}` }, h("span", { class: "grow" }, dev.name)),
+        dev.agentLinked ? badge("info", "Agent linked") : badge("muted", "No agent"),
+        dev.consentAt ? badge("ok", "Consent given") : badge("muted", "Not given"))))
+      : empty("No devices yet", "Add a device to manage remote-support consent.")),
+  { actions: isRole("customer_admin") ? h("a", { href: "#/devices", class: "link" }, "Manage consent") : null });
 }
 
 function dashboardMap(devices) {
@@ -429,7 +456,7 @@ export function staffDashboard(main, d) {
     kpi("Open tickets", d.tickets.open || 0, { iconName: "ticket", tone: d.tickets.urgent ? "bad" : "info", hint: `${d.tickets.unassigned || 0} unassigned · ${d.tickets.urgent || 0} urgent`, href: "#/tickets" }),
     admin
       ? kpi("Revenue (UGX)", money(d.finance.verifiedThisMonth), { iconName: "money", tone: "accent", hint: `${money(d.finance.pendingAmount)} pending verification`, href: "#/billing" })
-      : kpi("Remote-ready", d.devices.remoteReady || 0, { iconName: "remote", tone: d.devices.remoteReady ? "ok" : "warn", hint: "Availability also requires customer consent", href: "#/remote" }),
+      : kpi("Linked & consented", d.devices.remoteReady || 0, { iconName: "remote", tone: d.devices.remoteReady ? "ok" : "warn", hint: "Remote Desk verifies live agent readiness", href: "#/remote" }),
     kpi("System health", healthPercent === null ? "No data" : `${healthPercent}%`, { iconName: "shield", tone: healthTone, hint: healthItems.length ? `${healthyCount} of ${healthItems.length} tracked services healthy` : "No health checks reported", href: "#/settings?tab=system", meter: healthPercent === null ? null : healthPercent / 100 }),
   );
 
@@ -449,7 +476,7 @@ export function staffDashboard(main, d) {
       card("Open Tickets by Priority", priorityDonut(d.byPriority), { actions: h("a", { href: "#/tickets", class: "link" }, "View tickets") }),
       serviceStatusCard(d),
       card("Device Status Changes", d.statusChanges?.length ? h("ul", { class: "activity" }, d.statusChanges.slice(0, 4).map((c) => changeLine(c, true))) : empty("No status changes recorded", "Device checks update this panel when a state changes.")),
-      telemetryDemoCard()),
+      serverMetricsCard()),
     h("div", { class: "dashboard-bottom" },
       aheadCard(d.ahead, "Upcoming Events"),
       deviceDiscoveryCard(d),
@@ -584,7 +611,7 @@ export function customerDashboard(main, d, actions) {
   clear(main,
     h("div", { class: "dash-hero" },
       h("div", {}, h("p", { class: "eyebrow" }, todayLine()), h("h1", {}, org.name),
-        h("p", { class: "muted" }, `${org.planName ? `${org.planName} plan` : "No plan yet"} · ${label(org.subscriptionStatus)}${org.renewalDate ? ` · renews ${fmtDate(org.renewalDate)}` : ""} · checks run every 15 seconds`)),
+        h("p", { class: "muted" }, `${org.planName ? `${org.planName} plan` : "No plan yet"} · ${label(org.subscriptionStatus)}${org.renewalDate ? ` · renews ${fmtDate(org.renewalDate)}` : ""} · device checks every 15 seconds · websites every 5 minutes`)),
       h("div", { class: "page-actions" }, button("Refresh", () => loadDashboard(main), { kind: "ghost", iconName: "refresh" }), org.status === "active" ? actions : [])),
     banners,
     attention,
@@ -604,7 +631,8 @@ export function customerDashboard(main, d, actions) {
       kpi("Open incidents", d.incidentsOpen, { iconName: "alert", tone: d.incidentsOpen ? "bad" : "ok", href: "#/status" }),
       d.billing ? kpi("Unpaid invoices", d.billing.unpaid, { iconName: "money", tone: d.billing.overdue ? "bad" : "", hint: d.billing.pending ? `${d.billing.pending} payment(s) being verified` : "", href: "#/billing" }) : null),
     card(isRole("customer_user") ? "My devices" : "Your devices", d.liveDevices?.length ? h("div", { class: "device-grid" }, d.liveDevices.map(deviceTile)) : empty("No devices yet", isRole("customer_admin") ? "Add the computers OSVIA looks after so you can see when they go offline." : "Ask your administrator to assign devices to you."), { actions: h("a", { href: "#/devices", class: "link" }, "All devices") }),
-    d.monitors?.length ? card("Websites", h("div", { class: "site-grid" }, d.monitors.map((m) => h("a", { class: `site-card ${m.status}`, href: `#/monitoring/${m.id}` },
+    remoteConsentCard(d),
+    d.monitors?.length ? card("Websites", h("div", { class: "site-grid" }, d.monitors.map((m) => h("a", { class: `site-card ${m.status}`, href: `#/monitoring/${m.id}`, title: `Website details: ${m.name}`, "aria-label": `Website details: ${m.name}` },
       h("div", { class: "site-top" }, h("strong", {}, m.name), badge(m.status)),
       h("div", { class: "site-stats" },
         h("span", {}, h("strong", {}, m.uptimePercent === null ? "No data" : `${m.uptimePercent}%`), h("small", { class: "muted block" }, "uptime 24 h")),
@@ -613,7 +641,7 @@ export function customerDashboard(main, d, actions) {
     h("div", { class: "dash-grid" },
       card("Recent requests", ticketList(d.recentTickets), { cls: "span-2", actions: h("a", { href: "#/tickets", class: "link" }, "View all") }),
       card("What just changed", d.statusChanges?.length ? h("ul", { class: "activity" }, d.statusChanges.map((c) => changeLine(c, false))) : empty("Waiting for the first check", "When a machine goes off or comes back on, it appears here immediately."))),
-    d.recentIncidents?.length ? card("Incidents", h("ul", { class: "mini-list" }, d.recentIncidents.map((i) => h("li", {}, h("a", { href: `#/incidents/${i.id}` }, h("span", { class: "grow" }, i.title), badge(i.status === "open" ? "down" : "resolved", i.status === "open" ? "Ongoing" : "Resolved"), h("small", { class: "muted" }, fmtRelative(i.startedAt))))))) : null,
+    d.recentIncidents?.length ? card("Incidents", h("ul", { class: "mini-list" }, d.recentIncidents.map((i) => h("li", {}, h("a", { href: `#/incidents/${i.id}`, title: `Incident details: ${i.title}`, "aria-label": `Incident details: ${i.title}` }, h("span", { class: "grow" }, i.title), badge(i.status === "open" ? "down" : "resolved", i.status === "open" ? "Ongoing" : "Resolved"), h("small", { class: "muted" }, fmtRelative(i.startedAt))))))) : null,
     d.upcomingMaintenance?.length ? card("Upcoming maintenance", h("ul", { class: "mini-list" }, d.upcomingMaintenance.map((m) => h("li", {}, h("span", { class: "grow" }, m.title), h("span", { class: "muted" }, fmtDate(m.nextDue)))))) : null,
     state.config.escalation ? card("Urgent problem?", h("p", {}, state.config.escalation, state.config.supportPhone ? h("strong", {}, ` Support line: ${state.config.supportPhone}`) : null), { cls: "subtle" }) : null,
   );

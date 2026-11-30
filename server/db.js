@@ -48,16 +48,27 @@ function migrate(db, { backupDir, targetVersion }) {
   }
 }
 
+const transactionDepth = new WeakMap();
+
 export function transaction(db, fn) {
-  if (db.isTransaction) return fn();
-  db.exec("BEGIN IMMEDIATE");
+  const depth = transactionDepth.get(db) || 0;
+  if (depth > 0) return fn();
+  let started = false;
+  transactionDepth.set(db, 1);
   try {
+    db.exec("BEGIN IMMEDIATE");
+    started = true;
     const result = fn();
     db.exec("COMMIT");
+    started = false;
     return result;
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
+    if (started) {
+      try { db.exec("ROLLBACK"); } catch { /* the database may already have ended the transaction */ }
+    }
     throw error;
+  } finally {
+    transactionDepth.set(db, 0);
   }
 }
 

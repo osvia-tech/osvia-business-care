@@ -1,7 +1,8 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
-import { recordDeviceStatus, setHealth, transaction } from "./db.js";
+import { getSetting, recordDeviceStatus, setHealth, transaction } from "./db.js";
+import { resolveIncidentTicket, ticketForIncident } from "./incidentTickets.js";
 import { publish } from "./live.js";
 import { HttpError } from "./errors.js";
 import { customerAdminIds, notifyUsers, orgWatchers, staffIds } from "./notify.js";
@@ -121,25 +122,37 @@ export function inMaintenance(db, organizationId, at = nowIso()) {
   `).get(at, at, organizationId));
 }
 
-function openIncident(db, { organizationId, monitorId = null, deviceId = null, title, severity, customerVisible }) {
+function openIncident(db, { organizationId, monitorId = null, deviceId = null, title, severity, customerVisible, kind = "availability", summary = "" }) {
   const now = nowIso();
   const result = db.prepare(`
-    INSERT OR IGNORE INTO incidents (organization_id, monitor_id, device_id, title, severity, status, customer_visible, started_at, last_notified_at)
-    VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?)
-  `).run(organizationId, monitorId, deviceId, title, severity, customerVisible ? 1 : 0, now, now);
-  if (!result.changes) return null;
-  const id = Number(result.lastInsertRowid);
-  const recipients = staffIds(db);
-  if (customerVisible) recipients.push(...customerAdminIds(db, organizationId));
-  notifyUsers(db, recipients, { title: `Incident: ${title}`, body: `Started ${now}.`, kind: "incident", link: `incidents/${id}`, marker: `incident-open:${id}` });
+    INSERT OR IGNORE INTO incidents (organization_id, monitor_id, device_id, kind, title, severity, status, customer_visible, summary, started_at, last_notified_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
+  `).run(organizationId, monitorId, deviceId, kind, title, severity, customerVisible ? 1 : 0, summary || null, now, now);
+  const id = result.changes
+    ? Number(result.lastInsertRowid)
+    : db.prepare(`
+        SELECT id FROM incidents WHERE organization_id = ? AND kind = ? AND status = 'open'
+          ${deviceId ? "AND device_id = ?" : monitorId ? "AND monitor_id = ?" : "AND device_id IS NULL AND monitor_id IS NULL"}
+        ORDER BY id LIMIT 1
+      `).get(...(deviceId ? [organizationId, kind, deviceId] : monitorId ? [organizationId, kind, monitorId] : [organizationId, kind]))?.id;
+  if (!id) return null;
+  const incident = db.prepare("SELECT * FROM incidents WHERE id = ?").get(id);
+  if (result.changes) {
+    const recipients = staffIds(db);
+    if (customerVisible) recipients.push(...customerAdminIds(db, organizationId));
+    notifyUsers(db, recipients, { title: `Incident: ${title}`, body: `Started ${now}.`, kind: "incident", link: `incidents/${id}`, marker: `incident-open:${id}` });
+  }
+  ticketForIncident(db, incident);
   return id;
 }
 
-function resolveIncident(db, where, value, summary) {
-  const incident = db.prepare(`SELECT * FROM incidents WHERE ${where} = ? AND status = 'open'`).get(value);
+function resolveIncident(db, where, value, summary, kind = null) {
+  const clause = kind ? ` AND kind = ?` : "";
+  const incident = db.prepare(`SELECT * FROM incidents WHERE ${where} = ? AND status = 'open'${clause}`).get(...(kind ? [value, kind] : [value]));
   if (!incident) return;
   const now = nowIso();
   db.prepare("UPDATE incidents SET status = 'resolved', resolved_at = ?, summary = COALESCE(summary, ?) WHERE id = ?").run(now, summary, incident.id);
+  resolveIncidentTicket(db, incident, summary);
   const recipients = staffIds(db);
   if (incident.customer_visible) recipients.push(...customerAdminIds(db, incident.organization_id));
   notifyUsers(db, recipients, { title: `Recovered: ${incident.title}`, body: `Resolved ${now}.`, kind: "incident", link: `incidents/${incident.id}`, marker: `incident-resolved:${incident.id}` });
@@ -161,7 +174,7 @@ export function recordMonitorResult(db, monitor, result) {
     if (status === "down" && !maintenance) {
       openIncident(db, { organizationId: monitor.organization_id, monitorId: monitor.id, title: `${monitor.name} is not responding`, severity: "major", customerVisible: monitor.customer_visible === 1 });
     }
-    if (result.ok) resolveIncident(db, "monitor_id", monitor.id, "The monitor check succeeded again.");
+    if (result.ok) resolveIncident(db, "monitor_id", monitor.id, "The monitor check succeeded again.", "availability");
     if (result.sslExpiresAt) {
       const days = Math.floor((Date.parse(result.sslExpiresAt) - Date.now()) / 86400000);
       if (days <= monitor.ssl_warning_days) {
@@ -236,7 +249,7 @@ export async function applyDeviceCheck(db, deviceId, deviceProbe = probe) {
     if (reachability === "offline" && device.reachability === "online" && !inMaintenance(db, device.organization_id, checkedAt) && device.operational_status === "in_service") {
       openIncident(db, { organizationId: device.organization_id, deviceId, title: `${device.name} stopped responding`, severity: "minor", customerVisible: true });
     }
-    if (reachability === "online") resolveIncident(db, "device_id", deviceId, "The device answered a check again.");
+    if (reachability === "online") resolveIncident(db, "device_id", deviceId, "The device answered a check again.", "availability");
   });
   if (changed) announceDeviceStatus(db, device, device.reachability, reachability, checkedAt);
   return db.prepare("SELECT * FROM devices WHERE id = ?").get(deviceId);
@@ -254,6 +267,71 @@ export function meshIncidents(db) {
     if (device.reachability === "offline" && device.last_connection && device.operational_status === "in_service" && !inMaintenance(db, device.organization_id)) {
       openIncident(db, { organizationId: device.organization_id, deviceId: device.id, title: `${device.name} agent is disconnected`, severity: "minor", customerVisible: true });
     }
-    if (device.reachability === "online") resolveIncident(db, "device_id", device.id, "MeshCentral reports the agent connected again.");
+    if (device.reachability === "online") resolveIncident(db, "device_id", device.id, "MeshCentral reports the agent connected again.", "availability");
+  }
+}
+
+function settingNumber(db, key, fallback) {
+  const value = Number(getSetting(db, key, String(fallback)));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+export function evaluateDeviceTelemetry(db, device) {
+  if (!device.telemetry_at || !device.organization_id) return;
+  const age = Date.now() - Date.parse(device.telemetry_at);
+  if (!Number.isFinite(age) || age > 30 * 60000) return;
+
+  const diskPercentLimit = settingNumber(db, "disk_critical_percent", 90);
+  const diskFreeLimit = settingNumber(db, "disk_critical_free_gb", 10);
+  const diskCritical = Number.isFinite(device.disk_percent)
+    ? device.disk_percent >= diskPercentLimit
+    : Number.isFinite(device.disk_free_gb) && device.disk_free_gb <= diskFreeLimit;
+  if (diskCritical && device.operational_status === "in_service" && !inMaintenance(db, device.organization_id)) {
+    const detail = [
+      Number.isFinite(device.disk_percent) ? `${Math.round(device.disk_percent)}% used` : null,
+      Number.isFinite(device.disk_free_gb) ? `${Math.round(device.disk_free_gb)} GB free` : null,
+    ].filter(Boolean).join(", ");
+    openIncident(db, {
+      organizationId: device.organization_id,
+      deviceId: device.id,
+      kind: "disk",
+      title: `${device.name} disk space is critical`,
+      severity: "major",
+      customerVisible: true,
+      summary: `Reported ${detail || "critical disk capacity"}.`,
+    });
+  } else if (!diskCritical) {
+    resolveIncident(db, "device_id", device.id, "Disk capacity is back above the configured threshold.", "disk");
+  }
+
+  let services = [];
+  try {
+    const parsed = JSON.parse(device.services_json || "[]");
+    if (Array.isArray(parsed)) services = parsed;
+  } catch {
+    services = [];
+  }
+  const unhealthy = new Set(["stopped", "failed", "down", "critical", "error"]);
+  for (const service of services.slice(0, 20)) {
+    const name = String(service?.name || "").trim().slice(0, 120);
+    const status = String(service?.status || "").trim().toLowerCase();
+    if (!name || !unhealthy.has(status)) continue;
+    if (device.operational_status === "in_service" && !inMaintenance(db, device.organization_id)) {
+      openIncident(db, {
+        organizationId: device.organization_id,
+        deviceId: device.id,
+        kind: `service:${name}`,
+        title: `${device.name}: ${name} is ${status}`,
+        severity: "major",
+        customerVisible: true,
+      });
+    }
+  }
+  for (const incident of db.prepare("SELECT kind FROM incidents WHERE device_id = ? AND status = 'open' AND kind LIKE 'service:%'").all(device.id)) {
+    const name = incident.kind.slice("service:".length);
+    const service = services.find((item) => String(item?.name || "").trim().slice(0, 120) === name);
+    if (!service || !unhealthy.has(String(service.status || "").trim().toLowerCase())) {
+      resolveIncident(db, "device_id", device.id, `Service ${name} is running again.`, incident.kind);
+    }
   }
 }

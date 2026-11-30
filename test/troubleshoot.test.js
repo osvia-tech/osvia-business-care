@@ -122,6 +122,22 @@ describe("staff remote desk", () => {
     assert.ok(desk.data.items.some((row) => row.id === deviceId));
   });
 
+  test("small clock skew is tolerated but far-future agent timestamps are not called fresh", async () => {
+    server.db.prepare("UPDATE devices SET source = 'meshcentral', last_checked = ? WHERE id = ?").run(new Date(Date.now() + 60000).toISOString(), deviceId);
+    const skewed = await ctx.admin.get(`/api/devices/${deviceId}`);
+    assert.equal(skewed.data.device.statusFreshness, "fresh");
+    let desk = await ctx.tech.get("/api/devices/remote");
+    assert.equal(desk.data.items.find((row) => row.id === deviceId).agentFresh, true);
+
+    server.db.prepare("UPDATE devices SET last_checked = ? WHERE id = ?").run(new Date(Date.now() + 5 * 60000).toISOString(), deviceId);
+    const future = await ctx.admin.get(`/api/devices/${deviceId}`);
+    assert.equal(future.data.device.statusFreshness, "stale");
+    desk = await ctx.tech.get("/api/devices/remote");
+    assert.equal(desk.data.items.find((row) => row.id === deviceId).agentFresh, false);
+
+    server.db.prepare("UPDATE devices SET last_checked = ? WHERE id = ?").run(new Date().toISOString(), deviceId);
+  });
+
   test("the dashboard check reaches this server and stays inside the organization", async () => {
     const stranger = await fetch(`${server.base}/api/tools/check`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: "127.0.0.1" }) });
     assert.equal(stranger.status, 401);

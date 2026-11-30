@@ -12,7 +12,9 @@ async function orgUsers(organizationId) {
 }
 
 function reachability(d) {
-  return h("span", { class: "inline-flex" }, badge(d.reachability), d.statusFreshness === "stale" ? badge("stale", "Stale") : null, h("small", { class: "muted" }, d.source === "meshcentral" ? "agent" : d.lastChecked ? "check" : ""));
+  const source = d.source === "meshcentral" ? "MeshCentral agent" : d.lastChecked ? "OSVIA server check" : "No check yet";
+  const freshness = d.statusFreshness === "stale" ? "Stale result" : d.statusFreshness === "fresh" ? "Recent check" : "Not checked";
+  return h("span", { class: "inline-flex", title: `${source}; ${freshness}` }, badge(d.reachability), d.statusFreshness === "stale" ? badge("stale", "Stale") : null, h("small", { class: "muted" }, d.source === "meshcentral" ? "agent" : d.lastChecked ? "check" : "—"));
 }
 
 export function devicesPage(main, query) {
@@ -109,6 +111,48 @@ async function deviceDialog(device, onDone) {
   }, { wide: true, submitLabel: device ? "Save" : "Add device" });
 }
 
+const MESH_INVENTORY_LABELS = {
+  reportedName: "Reported name", host: "Host", agentBuild: "Agent build", agentPlatform: "Agent platform", osDescription: "OS description",
+  powerState: "Power state", machineType: "Machine type", domain: "Domain", groupName: "MeshCentral group",
+  meshId: "Mesh ID", firstConnect: "First connected", lastBootUptime: "Last boot", defaultRouteIp: "Default route IP",
+  serialNumber: "Serial number", manufacturer: "Manufacturer", model: "Model", cpu: "Processor", architecture: "Architecture",
+  kernel: "Kernel", biosVersion: "BIOS version", tags: "Tags",
+};
+
+function meshInventoryCard(inventory) {
+  if (!inventory || !Object.keys(inventory).length) return null;
+  const rows = Object.entries(inventory).map(([key, value]) => {
+    let shown = Array.isArray(value) ? value.join(", ") : String(value ?? "");
+    if (/^(firstConnect|lastBootUptime)$/.test(key) && shown && Number.isFinite(Date.parse(shown))) shown = fmtDateTime(shown);
+    return [MESH_INVENTORY_LABELS[key] || label(key), shown || "—"];
+  });
+  return card("MeshCentral inventory", [definitionList(rows), h("p", { class: "muted small" }, "Read-only facts reported by MeshCentral. This is not live CPU, memory, disk or network-throughput telemetry.")], { cls: "subtle" });
+}
+
+function healthValue(value, suffix = "") {
+  return value === null || value === undefined ? "Not reported" : `${value}${suffix}`;
+}
+
+function telemetryCard(telemetry) {
+  if (!telemetry) return null;
+  const services = telemetry.services?.length
+    ? telemetry.services.map((service) => `${service.name}: ${service.status}`).join(" · ")
+    : "Not reported";
+  return card("Device health", [
+    definitionList([
+      ["Reported at", telemetry.observedAt ? fmtDateTime(telemetry.observedAt) : "Not reported"],
+      ["Source", telemetry.source || "Not reported"],
+      ["CPU usage", healthValue(telemetry.cpuPercent, "%")],
+      ["Memory usage", healthValue(telemetry.memoryPercent, "%")],
+      ["Disk capacity", healthValue(telemetry.diskTotalGb, " GB")],
+      ["Disk free", healthValue(telemetry.diskFreeGb, " GB")],
+      ["Disk usage", healthValue(telemetry.diskPercent, "%")],
+      ["Important services", services],
+    ]),
+    h("p", { class: "muted small" }, "Values are shown only when an authorized source reported them. A blank field is not zero and is not a hardware diagnosis."),
+  ], { cls: "subtle" });
+}
+
 export async function deviceDetailPage(main, id) {
   clear(main, skeleton(8));
   let data;
@@ -129,8 +173,23 @@ export async function deviceDetailPage(main, id) {
     else toast(`${r.device.name} did not respond to the OSVIA server check. This does not confirm a hardware fault.`, "error");
     reload();
   }, { kind: "ghost", iconName: "refresh" }));
+  if (staff) actions.push(button("Record health", () => formDialog("Record device health", [
+    { type: "note", label: "Enter only values you have actually observed from an authorized source. Leave a field blank if it was not reported. An alert is raised when disk usage reaches 90% or free space falls to 10 GB or less." },
+    { name: "source", label: "Source", type: "select", options: [["manual", "Manually verified"], ["agent_api", "Agent API"], ["import", "Trusted import"]], value: "manual" },
+    { name: "observedAt", label: "Observed at (ISO)", value: new Date().toISOString() },
+    { name: "cpuPercent", label: "CPU usage %", type: "number", min: 0, max: 100, step: "0.1" },
+    { name: "memoryPercent", label: "Memory usage %", type: "number", min: 0, max: 100, step: "0.1" },
+    { name: "diskTotalGb", label: "Disk capacity (GB)", type: "number", min: 0, step: "0.1" },
+    { name: "diskFreeGb", label: "Disk free (GB)", type: "number", min: 0, step: "0.1" },
+    { name: "diskPercent", label: "Disk usage %", type: "number", min: 0, max: 100, step: "0.1" },
+  ], async (values, close) => {
+    await api("POST", `/api/devices/${d.id}/telemetry`, values);
+    close();
+    toast("Health readings recorded.");
+    reload();
+  }, { submitLabel: "Record readings", wide: true }), { kind: "ghost", iconName: "monitor" }));
   if (staff && d.managed) actions.push(button("Remote session", () => remoteDialog(d), { kind: "primary", iconName: "remote", disabled: !d.consentAt, title: d.consentAt ? null : "The customer has not given consent" }));
-  if (staff) actions.push(button("Remote desk", () => { location.hash = "#/remote"; }, { kind: "ghost", iconName: "monitor" }));
+  if (staff) actions.push(button("Remote Desk", () => { location.hash = "#/remote"; }, { kind: "ghost", iconName: "monitor" }));
   if ((isRole("admin") || isRole("customer_admin")) && !d.archivedAt) {
     actions.push(d.consentAt
       ? button("Withdraw remote consent", () => withReason("Withdraw consent", "OSVIA will no longer be able to start remote sessions on this device from the portal.", async (reason) => {
@@ -177,11 +236,14 @@ export async function deviceDetailPage(main, id) {
           ["Status freshness", d.statusFreshness === "fresh" ? badge("ok", "Recent check") : d.statusFreshness === "stale" ? badge("stale", "Stale result") : badge("muted", "Not checked")],
           ["Source", d.source === "meshcentral" ? "MeshCentral agent" : d.lastChecked ? "Network check from the OSVIA server" : "Not monitored"],
           ["Last checked", d.lastChecked ? `${fmtDateTime(d.lastChecked)} (${fmtRelative(d.lastChecked)})` : "Never"],
+          ["Last seen", d.lastSeen ? `${fmtDateTime(d.lastSeen)} (${fmtRelative(d.lastSeen)})` : "Never"],
           ["Last seen online", fmtDateTime(d.lastConnection)],
           staff ? ["Check address", d.address ? `${d.address}${d.checkPort ? `:${d.checkPort}` : ""}` : null] : null,
           staff ? ["MeshCentral node", d.meshNodeId ? h("span", { class: "mono small" }, d.meshNodeId) : "Not linked"] : null,
           ["Remote consent", d.consentAt ? `Given ${fmtDateTime(d.consentAt)}` : "Not given"],
         ])),
+        telemetryCard(d.telemetry),
+        staff && d.meshInventory ? meshInventoryCard(d.meshInventory) : null,
         card("Remote sessions", data.remoteSessions.length ? h("ul", { class: "mini-list" }, data.remoteSessions.map((r) => h("li", { class: "col" }, h("strong", {}, `${r.technician} · ${label(r.mode)}`), h("small", { class: "muted" }, fmtDateTime(r.launchedAt)), h("span", { class: "small" }, r.reason)))) : empty("No remote sessions", "Every session started from the portal is listed here."), { cls: "subtle" }))),
     historyCard("device", d.id));
 }
@@ -501,7 +563,7 @@ function linkAgentDialog(item, onDone) {
     { type: "note", label: "Copy the node id from MeshCentral (it looks like node//abc123). This does not invent a connection — the agent must already exist." },
     { name: "meshNodeId", label: "MeshCentral node id", required: true, max: 200, placeholder: "node//…" },
   ], async (values, close) => {
-    await api("PATCH", `/api/devices/${item.id}`, { meshNodeId: values.meshNodeId, reason: "Linked MeshCentral agent from Remote desk" });
+    await api("PATCH", `/api/devices/${item.id}`, { meshNodeId: values.meshNodeId, reason: "Linked MeshCentral agent from Remote Desk" });
     close();
     toast("Agent id saved. Open Desktop after MeshCentral is configured and the customer has given consent.");
     onDone?.();
@@ -545,7 +607,7 @@ export async function remoteDeskPage(main, query = currentQuery()) {
   try {
     data = await api("GET", "/api/devices/remote");
   } catch (error) {
-    clear(main, pageHeader("Remote desk"), errorBox(error, () => remoteDeskPage(main, query)));
+    clear(main, pageHeader("Remote Desk"), errorBox(error, () => remoteDeskPage(main, query)));
     return;
   }
   const filter = query.get("view") || "all";
@@ -597,9 +659,9 @@ export async function remoteDeskPage(main, query = currentQuery()) {
       toast(`${item.name} is ${label(r.device.reachability).toLowerCase()}.`);
       reload();
     }, { kind: "small ghost", iconName: "refresh" }) : null,
-    button("Desktop", () => launchRemote(item, "desktop", "Remote desk — desktop"), { kind: "small primary", iconName: "remote", disabled: !item.ready, title: item.ready ? null : item.nextStep }),
-    button("Terminal", () => launchRemote(item, "terminal", "Remote desk — terminal"), { kind: "small", disabled: !item.ready }),
-    button("Files", () => launchRemote(item, "files", "Remote desk — files"), { kind: "small", disabled: !item.ready }),
+    button("Desktop", () => launchRemote(item, "desktop", "Remote Desk — desktop"), { kind: "small primary", iconName: "remote", disabled: !item.ready, title: item.ready ? null : item.nextStep }),
+    button("Terminal", () => launchRemote(item, "terminal", "Remote Desk — terminal"), { kind: "small", disabled: !item.ready }),
+    button("Files", () => launchRemote(item, "files", "Remote Desk — files"), { kind: "small", disabled: !item.ready }),
     !item.managed ? button("Link agent", () => linkAgentDialog(item, reload), { kind: "ghost small" }) : null,
     h("a", { class: "btn small ghost", href: `#/devices/${item.id}` }, "Troubleshoot"));
   const table = h("div", { class: "table-card" }, h("table", { class: "table" },
@@ -637,7 +699,7 @@ export async function remoteDeskPage(main, query = currentQuery()) {
     return h("a", { href: `#/remote${queryString ? `?${queryString}` : ""}`, class: filter === key ? "active" : "" }, `${title} (${count})`);
   }));
   clear(main,
-    pageHeader("Remote desk", data.ready ? `${data.ready} device(s) are verified online and ready for a remote session.` : "Track server health, customer consent, agent installation and live device readiness from one place.", [
+    pageHeader("Remote Desk", data.ready ? `${data.ready} device(s) are verified online and ready for a remote session.` : "Track server health, customer consent, agent installation and live device readiness from one place.", [
       data.meshUrl ? h("a", { class: "btn ghost", href: data.meshUrl, target: "_blank", rel: "noopener" }, "Open MeshCentral") : null,
       button("Sync MeshCentral", syncNow, { kind: "ghost", iconName: "refresh" }),
       button("Refresh", reload, { kind: "ghost", iconName: "refresh" }),
@@ -654,7 +716,7 @@ async function remoteDialog(d) {
   const tickets = await api("GET", `/api/tickets?deviceId=${d.id}&status=active&limit=20`).catch(() => ({ items: [] }));
   formDialog(`Remote session on ${d.name}`, [
     { type: "note", label: "MeshCentral opens in a new tab and asks you to sign in with your own MeshCentral account. The customer is notified and the session is recorded with your reason." },
-    { name: "mode", label: "Session type", type: "select", options: [["desktop", "Remote desktop"], ["terminal", "Terminal"], ["files", "Files"], ["general", "Device page"]] },
+    { name: "mode", label: "Session type", type: "select", options: [["desktop", "Remote Desktop"], ["terminal", "Terminal"], ["files", "Files"], ["general", "Device page"]] },
     { name: "ticketId", label: "Related ticket", type: "select", options: [["", "None"], ...tickets.items.map((t) => [String(t.id), `${t.number} ${t.title}`])] },
     { name: "reason", label: "Reason", required: true, max: 300, full: true, placeholder: "e.g. Installing the accounts printer driver" },
   ], async (values, close) => {

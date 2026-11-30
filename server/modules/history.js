@@ -4,7 +4,8 @@ import { assertEnum, assertId } from "../validate.js";
 import { loadDevice } from "./devices.js";
 import { loadTicket } from "./tickets.js";
 
-const CUSTOMER_HIDDEN = /^(login\.|logout|sessions\.|password\.|mfa\.|attachment\.download|device\.export|report\.|invoice\.pdf|payment\.receipt|ticket\.note|ticket\.work_log|meshcentral\.)/;
+export const CUSTOMER_HIDDEN_PREFIXES = ["login.", "logout", "sessions.", "password.", "mfa.", "attachment.download", "device.export", "report.", "invoice.pdf", "payment.receipt", "ticket.note", "ticket.work_log", "meshcentral."];
+const CUSTOMER_HIDDEN = new RegExp(`^(?:${CUSTOMER_HIDDEN_PREFIXES.map((prefix) => prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
 const INTERNAL_FIELDS = new Set(["address", "check_port", "mesh_group_id", "response_due_at", "resolution_due_at", "target", "port", "timeout_ms", "failure_threshold", "expected_status"]);
 
 function orgRow(db, table, id) {

@@ -70,6 +70,10 @@ export function mapTicket(row, actor) {
     facilityAssetId: row.facility_asset_id || null,
     propertyLocation: row.service_type ? [row.property_name, row.property_building_name, row.property_floor_name, row.property_unit_number ? `Unit ${row.property_unit_number}` : "", row.property_room_name].filter(Boolean).join(" / ") : "",
     workOrderId: row.work_order_id || null,
+    source: row.source || "manual",
+    sourceKey: row.source_key || "",
+    incidentId: row.incident_id || null,
+    alertSeverity: row.alert_severity || "",
   };
   if (actor && isStaff(actor)) {
     data.minutesLogged = row.minutes_logged;
@@ -109,6 +113,7 @@ function list({ db, actor, url }) {
   else if (filters.get("status")) where.push("t.status = ?"), args.push(assertEnum(filters.get("status"), TICKET_STATUSES, "status"));
   if (filters.get("priority")) where.push("t.priority = ?"), args.push(assertEnum(filters.get("priority"), PRIORITIES, "priority"));
   if (filters.get("category")) where.push("t.category = ?"), args.push(assertEnum(filters.get("category"), CATEGORIES, "category"));
+  if (filters.get("source")) where.push("t.source = ?"), args.push(assertEnum(filters.get("source"), ["manual", "incident"], "source"));
   if (filters.get("assigned") === "me") where.push("t.assigned_to = ?"), args.push(actor.id);
   if (filters.get("assigned") === "none") where.push("t.assigned_to IS NULL");
   if (filters.get("breached") === "1") where.push("(t.response_breached = 1 OR t.resolution_breached = 1)");

@@ -4,12 +4,24 @@ import { backupDatabase, pruneBackups } from "./backup.js";
 import { getSetting, setHealth, transaction } from "./db.js";
 import { refreshDeviceLocations } from "./location.js";
 import { meshConfigured, syncDevices } from "./meshcentral.js";
-import { meshIncidents, refreshDevices, runDueMonitors } from "./monitoring.js";
+import { evaluateDeviceTelemetry, meshIncidents, refreshDevices, runDueMonitors } from "./monitoring.js";
 import { customerAdminIds, deliverOutbox, notifyUsers, staffIds } from "./notify.js";
 import { addBusinessMinutes, loadHolidays, slaState } from "./sla.js";
 import { addDays, todayUtc } from "./validate.js";
+import { billingJobs } from "./modules/billing/jobs.js";
+import { propertyReminders } from "./modules/property/jobs.js";
+
+export { billingJobs };
 
 const ACTIVE = "('new','open','in_progress','pending_customer')";
+
+export function evaluateTelemetry(db) {
+  const devices = db.prepare("SELECT * FROM devices WHERE telemetry_at IS NOT NULL AND archived_at IS NULL").all();
+  transaction(db, () => {
+    for (const device of devices) evaluateDeviceTelemetry(db, device);
+  });
+  return devices.length;
+}
 
 export function evaluateSla(db, now = new Date()) {
   const nowText = now.toISOString();
@@ -105,33 +117,6 @@ export function maintenanceReminders(db, now = new Date()) {
   return rows.length + workOrders.length;
 }
 
-export function billingJobs(db, now = new Date()) {
-  const today = todayUtc(now);
-  let changed = 0;
-  for (const org of db.prepare("SELECT id, name, renewal_date FROM organizations WHERE subscription_status = 'active' AND renewal_date IS NOT NULL AND renewal_date <= ?").all(addDays(today, 7))) {
-    const lapsed = org.renewal_date < today;
-    transaction(db, () => {
-      if (lapsed) {
-        db.prepare("UPDATE organizations SET subscription_status = 'past_due' WHERE id = ? AND subscription_status = 'active'").run(org.id);
-        db.prepare("INSERT INTO subscription_events (organization_id, from_status, to_status, plan_id, actor_id, note, created_at) VALUES (?, 'active', 'past_due', NULL, NULL, ?, ?)").run(org.id, `Renewal date ${org.renewal_date} passed without a verified payment`, now.toISOString());
-        changed += 1;
-      }
-      notifyUsers(db, customerAdminIds(db, org.id), {
-        title: lapsed ? "Subscription renewal overdue" : "Subscription renews soon",
-        body: lapsed ? `Your plan renewal was due ${org.renewal_date}. Pay the renewal invoice to keep full service.` : `Your plan renews on ${org.renewal_date}.`,
-        kind: "billing",
-        link: "billing",
-        marker: `renewal:${org.id}:${org.renewal_date}:${lapsed ? "lapsed" : "soon"}`,
-      });
-      if (lapsed) notifyUsers(db, staffIds(db, ["admin"]), { title: `${org.name} is past due`, body: `Renewal date ${org.renewal_date}.`, kind: "billing", link: `organizations/${org.id}`, marker: `renewal-staff:${org.id}:${org.renewal_date}` });
-    });
-  }
-  for (const invoice of db.prepare("SELECT * FROM invoices WHERE status = 'issued' AND due_date < ?").all(today)) {
-    notifyUsers(db, customerAdminIds(db, invoice.organization_id), { title: `Invoice ${invoice.number} is overdue`, body: `It was due ${invoice.due_date}.`, kind: "billing", link: "billing", marker: `invoice-overdue:${invoice.id}` });
-  }
-  return changed;
-}
-
 export function monthlyReportNotices(db, now = new Date()) {
   const today = todayUtc(now);
   if (today.slice(8, 10) !== "01") return 0;
@@ -192,7 +177,8 @@ export function startScheduler(db, { backupDir }) {
 
   every("devices", 15000, async () => {
     const n = await refreshDevices(db);
-    setHealth(db, "device_runner", "ok", `Checked ${n} device(s).`);
+    const telemetry = evaluateTelemetry(db);
+    setHealth(db, "device_runner", "ok", `Checked ${n} device(s); evaluated ${telemetry} health report(s).`);
   });
   every("scheduler", 60000, async () => {
     await runDueMonitors(db);
@@ -203,6 +189,7 @@ export function startScheduler(db, { backupDir }) {
   every("hourly", 3600000, async () => {
     autoCloseResolved(db);
     maintenanceReminders(db);
+    propertyReminders(db);
     billingJobs(db);
     monthlyReportNotices(db);
     pruneData(db);
@@ -213,7 +200,7 @@ export function startScheduler(db, { backupDir }) {
     const meshMinutes = Math.min(60, Math.max(1, Number(process.env.MESH_SYNC_MINUTES) || 5));
     every("meshcentral", meshMinutes * 60000, async () => {
       const result = await syncDevices(db);
-      if (result.status === "ok") meshIncidents(db);
+      if (result.status === "ok" || result.updated || result.created) meshIncidents(db);
     });
   }
   return {

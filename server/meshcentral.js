@@ -82,10 +82,36 @@ export function runMeshCtrl(command, extra = [], { timeoutMs = 25000, config = m
   });
 }
 
-export function parseJsonOutput(text) {
+function extractFirstJson(text) {
   const start = text.search(/[[{]/);
-  if (start < 0) throw new Error("MeshCtrl did not return JSON.");
-  return JSON.parse(text.slice(start));
+  if (start < 0) return null;
+  const openings = { "[": "]", "{": "}" };
+  const closings = new Set(["]", "}"]);
+  const stack = [];
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') { inString = true; continue; }
+    if (openings[char]) stack.push(openings[char]);
+    else if (closings.has(char) && stack[stack.length - 1] === char) {
+      stack.pop();
+      if (!stack.length) return text.slice(start, index + 1);
+    }
+  }
+  return text.slice(start);
+}
+
+export function parseJsonOutput(text) {
+  const value = extractFirstJson(String(text ?? ""));
+  if (value === null) throw new Error("MeshCtrl did not return JSON.");
+  return JSON.parse(value);
 }
 
 export function flattenDevices(parsed) {
@@ -94,6 +120,86 @@ export function flattenDevices(parsed) {
     return Object.values(parsed).flatMap((value) => (Array.isArray(value) ? value : []));
   }
   return [];
+}
+
+const MESH_INVENTORY_FIELDS = {
+  rname: "reportedName", host: "host", agent: "agentBuild", osdesc: "osDescription", pwr: "powerState",
+  mtype: "machineType", domain: "domain", groupname: "groupName", meshid: "meshId", firstconnect: "firstConnect",
+  lastbootuptime: "lastBootUptime", defaultRouteIp: "defaultRouteIp",
+};
+
+function inventoryText(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const parts = [];
+    if (value.ver) parts.push(`v${value.ver}`);
+    const detail = value.core ?? value.version ?? value.name;
+    if (detail) parts.push(String(detail));
+    return parts.join(" · ").trim().slice(0, 200);
+  }
+  return String(value).trim().slice(0, 200);
+}
+
+function inventoryTime(value) {
+  const epoch = Number(value);
+  if (Number.isFinite(epoch) && epoch > 0) {
+    const date = new Date(epoch);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  return inventoryText(value);
+}
+
+export function meshInventoryJson(node, info = null) {
+  const out = {};
+  for (const [key, label] of Object.entries(MESH_INVENTORY_FIELDS)) {
+    const value = node?.[key];
+    if (value === undefined || value === null || value === "") continue;
+    const text = key === "firstconnect" || key === "lastbootuptime" ? inventoryTime(value) : inventoryText(value);
+    if (!text) continue;
+    out[label] = text;
+  }
+  if (Array.isArray(node?.tags) && node.tags.length) {
+    out.tags = node.tags.slice(0, 20).map((tag) => String(tag).trim().slice(0, 80)).filter(Boolean);
+  } else if (typeof node?.tags === "string" && node.tags.trim()) {
+    out.tags = [node.tags.trim().slice(0, 80)];
+  }
+  for (const [key, value] of Object.entries(deviceInfoFields(info))) out[key] = value;
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
+function infoSection(info, name) {
+  if (!info || typeof info !== "object") return {};
+  const entry = Object.entries(info).find(([key]) => String(key).trim().toLowerCase() === name.toLowerCase());
+  return entry && entry[1] && typeof entry[1] === "object" ? entry[1] : {};
+}
+
+function infoText(section, key) {
+  const entry = Object.entries(section).find(([name]) => String(name).trim().toLowerCase() === key.toLowerCase());
+  const value = entry?.[1];
+  if (value === undefined || value === null || value === "") return null;
+  const text = String(value).trim().slice(0, 200);
+  if (!text || /^(invalid|n\/a|none|unknown|to be filled by o\.e\.m\.?)$/i.test(text)) return null;
+  return text;
+}
+
+export function deviceInfoFields(info) {
+  const general = infoSection(info, "General");
+  const os = infoSection(info, "Operating System");
+  const bios = infoSection(info, "BIOS");
+  const board = infoSection(info, "Motherboard");
+  const system = infoSection(info, "System");
+  const agent = infoSection(info, "Mesh Agent");
+  const pairs = [
+    ["reportedName", infoText(general, "Computer Name") || infoText(general, "Server Name")],
+    ["serialNumber", infoText(bios, "Serial")],
+    ["manufacturer", infoText(bios, "Vendor")],
+    ["model", infoText(system, "Product Name")],
+    ["cpu", infoText(board, "CPU")],
+    ["architecture", infoText(os, "Architecture")],
+    ["kernel", infoText(os, "Kernel Release")],
+    ["biosVersion", infoText(bios, "Version")],
+    ["agentPlatform", infoText(agent, "Mesh Agent")],
+  ];
+  return Object.fromEntries(pairs.filter(([, value]) => value));
 }
 
 export function nodeUrlId(nodeId) {
@@ -119,12 +225,13 @@ export async function checkHealth(db) {
 export async function syncDevices(db, { lookupFetch = fetch } = {}) {
   if (!meshConfigured()) {
     setHealth(db, "meshcentral", "not_configured", "MeshCentral is not configured, so no devices were synchronized.");
-    return { status: "not_configured", updated: 0, created: 0, located: 0 };
+    return { status: "not_configured", updated: 0, created: 0, located: 0, enriched: 0 };
   }
   const orgs = db.prepare("SELECT id, mesh_group_id FROM organizations WHERE mesh_group_id IS NOT NULL AND trim(mesh_group_id) != '' AND status != 'suspended'").all();
   let updated = 0;
   let created = 0;
   let located = 0;
+  let enriched = 0;
   const pendingIp = [];
   const errors = [];
   for (const org of orgs) {
@@ -136,6 +243,21 @@ export async function syncDevices(db, { lookupFetch = fetch } = {}) {
       continue;
     }
     const now = nowIso();
+    const details = new Map();
+    const detailLimit = Math.min(100, Math.max(0, Number(process.env.MESH_DEVICEINFO_LIMIT) || 25));
+    for (const node of nodes.slice(0, detailLimit)) {
+      if (!node?._id?.startsWith("node/")) continue;
+      try {
+        const raw = await runMeshCtrl("DeviceInfo", ["--id", node._id, "--json"], { timeoutMs: 15000 });
+        const info = parseJsonOutput(raw);
+        if (info && typeof info === "object" && !Array.isArray(info)) {
+          details.set(node._id, info);
+          enriched += 1;
+        }
+      } catch {
+        /* read-only detail is optional; list-device inventory still syncs */
+      }
+    }
     const changes = [];
     transaction(db, () => {
       for (const node of nodes) {
@@ -143,6 +265,9 @@ export async function syncDevices(db, { lookupFetch = fetch } = {}) {
         const conn = Number.isInteger(node.conn) ? node.conn : 0;
         const name = String(node.name || node.rname || "Unnamed device").slice(0, 120);
         const os = node.osdesc ? String(node.osdesc).slice(0, 120) : null;
+        const deviceInfo = details.get(node._id) || null;
+        const identity = deviceInfoFields(deviceInfo);
+        const inventory = meshInventoryJson(node, deviceInfo);
         const existing = db.prepare("SELECT * FROM devices WHERE mesh_node_id = ?").get(node._id);
         if (existing && existing.organization_id !== org.id) {
           errors.push(`Device ${name} is mapped to another organization and was not moved.`);
@@ -152,21 +277,28 @@ export async function syncDevices(db, { lookupFetch = fetch } = {}) {
         let deviceId;
         if (existing) {
           db.prepare(`
-            UPDATE devices SET name = ?, operating_system = COALESCE(?, operating_system), mesh_conn = ?, reachability = ?,
+            UPDATE devices SET name = ?, operating_system = COALESCE(?, operating_system), serial_number = COALESCE(?, serial_number),
+              manufacturer = COALESCE(?, manufacturer), model = COALESCE(?, model), mesh_inventory = COALESCE(?, mesh_inventory), mesh_conn = ?, reachability = ?,
               last_checked = ?, last_connection = CASE WHEN ? > 0 THEN ? ELSE last_connection END, mesh_synced_at = ?, source = 'meshcentral', management_status = 'agent_installed', updated_at = ?
             WHERE id = ?
-          `).run(name, os, conn, reachability, now, conn, now, now, now, existing.id);
+          `).run(
+            name, os, identity.serialNumber || null, identity.manufacturer || null, identity.model || null, inventory,
+            conn, reachability, now, conn, now, now, now, existing.id,
+          );
           recordDeviceStatus(db, existing.id, existing.reachability, reachability, "meshcentral", now);
           if (existing.reachability !== reachability) changes.push({ device: { ...existing, name }, previous: existing.reachability, status: reachability });
           updated += 1;
           deviceId = existing.id;
         } else {
-          const info = db.prepare(`
-            INSERT INTO devices (organization_id, name, operating_system, source, mesh_node_id, mesh_conn, reachability, last_checked,
-              last_connection, mesh_synced_at, management_status, created_at, updated_at)
-            VALUES (?, ?, ?, 'meshcentral', ?, ?, ?, ?, ?, ?, 'agent_installed', ?, ?)
-          `).run(org.id, name, os, node._id, conn, reachability, now, conn > 0 ? now : null, now, now, now);
-          const createdDevice = { id: Number(info.lastInsertRowid), organization_id: org.id, name, assigned_user_id: null, last_connection: conn > 0 ? now : null };
+          const insertInfo = db.prepare(`
+            INSERT INTO devices (organization_id, name, operating_system, serial_number, manufacturer, model, mesh_inventory, source, mesh_node_id,
+              mesh_conn, reachability, last_checked, last_connection, mesh_synced_at, management_status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'meshcentral', ?, ?, ?, ?, ?, ?, 'agent_installed', ?, ?)
+          `).run(
+            org.id, name, os, identity.serialNumber || null, identity.manufacturer || null, identity.model || null, inventory,
+            node._id, conn, reachability, now, conn > 0 ? now : null, now, now, now,
+          );
+          const createdDevice = { id: Number(insertInfo.lastInsertRowid), organization_id: org.id, name, assigned_user_id: null, last_connection: conn > 0 ? now : null };
           recordDeviceStatus(db, createdDevice.id, null, reachability, "meshcentral", now);
           changes.push({ device: createdDevice, previous: null, status: reachability });
           created += 1;
@@ -200,8 +332,8 @@ export async function syncDevices(db, { lookupFetch = fetch } = {}) {
     }
   }
   const status = errors.length ? "error" : "ok";
-  setHealth(db, "meshcentral", status, errors.length ? errors.slice(0, 3).join(" ") : `Synchronized ${orgs.length} organization group(s): ${created} new, ${updated} updated, ${located} placed on the map.`);
-  return { status, updated, created, located, errors };
+  setHealth(db, "meshcentral", status, errors.length ? errors.slice(0, 3).join(" ") : `Synchronized ${orgs.length} organization group(s): ${created} new, ${updated} updated, ${enriched} enriched, ${located} placed on the map.`);
+  return { status, updated, created, located, enriched, errors };
 }
 
 export function remoteLaunchUrl(device, mode) {
